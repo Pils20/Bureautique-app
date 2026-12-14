@@ -1,0 +1,56 @@
+# À chaque push sur main, GitHub construit l'exe (comme Creer-exe.bat) et le publie en « release ».
+# Le bouton « Installer la mise à jour » du launcher télécharge cette release (UpdateInstaller.cs).
+# Suivi : onglet « Actions » du dépôt sur github.com (3 à 5 minutes par build).
+name: Build et release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:        # bouton « Run workflow » pour relancer à la main
+
+permissions:
+  contents: write           # nécessaire pour créer les releases
+
+concurrency:
+  group: release
+  cancel-in-progress: true  # deux push rapprochés : seul le dernier est construit
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Construire l'exe
+        run: >
+          dotnet publish BureautiqueApp.csproj -c Release -r win-x64 --self-contained true
+          -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
+          -p:EnableCompressionInSingleFile=true -p:DebugType=none -o App
+
+      - name: Zipper
+        shell: pwsh
+        run: Compress-Archive -Path App\* -DestinationPath BlopbLauncher-portable.zip
+
+      - name: Publier la release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
+        run: |
+          $tag = "build-${{ github.run_number }}"
+          $notes = "Commit ${{ github.sha }}`n`n$env:COMMIT_MESSAGE"
+          Set-Content -Path notes.md -Value $notes -Encoding utf8
+          gh release create $tag BlopbLauncher-portable.zip --target ${{ github.sha }} --title "BlopbLauncher $tag" --notes-file notes.md --latest
+
+      - name: Garder seulement les 5 dernières releases
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $old = gh release list --limit 100 --json tagName,createdAt | ConvertFrom-Json |
+                 Sort-Object createdAt -Descending | Select-Object -Skip 5
+          foreach ($r in $old) { gh release delete $r.tagName --yes --cleanup-tag }
