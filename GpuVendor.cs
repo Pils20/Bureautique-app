@@ -19,6 +19,18 @@ public static class GpuVendor
 
     public static Kind Current => s_current ??= Detect();
 
+    private static bool s_hybrid;
+
+    /// <summary>
+    /// Deux puces de marques différentes (ex. portable NVIDIA + AMD ou Intel intégrée).
+    /// Sur ces PC, changer la fréquence de l'écran au démarrage peut figer l'affichage de l'appli.
+    /// (Le PC fixe Ryzen + Radeon = deux puces AMD : pas concerné.)
+    /// </summary>
+    public static bool IsHybrid
+    {
+        get { _ = Current; return s_hybrid; }
+    }
+
     public static string Name => Current switch
     {
         Kind.Amd => "AMD",
@@ -36,6 +48,7 @@ public static class GpuVendor
                 .Select(o => (Name: o["Name"]?.ToString() ?? "", Id: o["PNPDeviceID"]?.ToString() ?? ""))
                 .ToList();
             var kinds = cards.Select(c => FromPciId(c.Id)).Where(k => k != Kind.Unknown).ToList();
+            s_hybrid = kinds.Distinct().Count() >= 2;
             // Une carte dédiée NVIDIA ou AMD passe avant le graphique intégré (Intel, ou l'iGPU du Ryzen).
             if (kinds.Contains(Kind.Nvidia)) return Kind.Nvidia;
             var amdDedicated = cards.FirstOrDefault(c => FromPciId(c.Id) == Kind.Amd &&

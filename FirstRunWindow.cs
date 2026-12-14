@@ -265,11 +265,20 @@ public sealed class FirstRunWindow : Window
         }
         s.Children.Add(tiles);
 
-        var hz = new CheckBox { IsChecked = _maxHz, Margin = new Thickness(0, 10, 0, 0) };
-        hz.SetResourceReference(StyleProperty, "SmallSwitch");
-        hz.Content = new TextBlock { Text = "Passer cet écran à sa fréquence maximale (plus fluide, sans changer la résolution)", TextWrapping = TextWrapping.Wrap };
-        hz.Click += (_, _) => _maxHz = hz.IsChecked == true;
-        s.Children.Add(hz);
+        if (GpuVendor.IsHybrid)
+        {
+            // Portable à deux cartes graphiques : changer les Hz ici peut figer l'appli au premier lancement.
+            _maxHz = false;
+            s.Children.Add(Hint("\nPC à deux cartes graphiques : tu pourras monter la fréquence (Hz) dans la page « Affichage »."));
+        }
+        else
+        {
+            var hz = new CheckBox { IsChecked = _maxHz, Margin = new Thickness(0, 10, 0, 0) };
+            hz.SetResourceReference(StyleProperty, "SmallSwitch");
+            hz.Content = new TextBlock { Text = "Passer cet écran à sa fréquence maximale (plus fluide, sans changer la résolution)", TextWrapping = TextWrapping.Wrap };
+            hz.Click += (_, _) => _maxHz = hz.IsChecked == true;
+            s.Children.Add(hz);
+        }
         s.Children.Add(Hint("\nTa carte graphique a été détectée : " + (GpuVendor.Name.Length > 0 ? GpuVendor.Name : "inconnue") +
                             (GpuVendor.Current is GpuVendor.Kind.Amd or GpuVendor.Kind.Nvidia
                                 ? ". Les réglages de couleurs (saturation comprise) marchent avec son pilote."
@@ -334,7 +343,7 @@ public sealed class FirstRunWindow : Window
             PreviewTheme();
             _app.Config.StartMonitor = _monitor;
 
-            if (_maxHz && _monitor.Length > 0 && DisplayManager.GetCurrentMode(_monitor) is { } cur)
+            if (_maxHz && !GpuVendor.IsHybrid && _monitor.Length > 0 && DisplayManager.GetCurrentMode(_monitor) is { } cur)
             {
                 var best = DisplayManager.GetModes(_monitor)
                     .Where(x => x.Width == cur.Width && x.Height == cur.Height)
