@@ -1,0 +1,9 @@
+bin/
+obj/
+.vs/
+*.user
+App/
+BlopbLauncher-portable.zip
+*.zip
+# Outils d'IA locale et leurs modèles (plusieurs Go, refusés par GitHub)
+local ai 2/

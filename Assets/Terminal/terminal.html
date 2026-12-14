@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Terminal BlopbLauncher</title>
+<link rel="stylesheet" href="xterm.css">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0e0e16; }
+  #host { position: absolute; inset: 0; }
+  .pane { position: absolute; inset: 8px 2px 4px 12px; visibility: hidden; }
+  .pane.on { visibility: visible; }
+  .xterm .xterm-viewport { background: transparent !important; }
+  ::-webkit-scrollbar { width: 10px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: rgba(255,255,255,.16); border-radius: 5px; border: 2px solid transparent; background-clip: padding-box; }
+  ::-webkit-scrollbar-thumb:hover { background: rgba(181,156,255,.45); border: 2px solid transparent; background-clip: padding-box; }
+</style>
+</head>
+<body>
+<div id="host"></div>
+<script src="xterm.js"></script>
+<script src="addon-fit.js"></script>
+<script src="addon-unicode11.js"></script>
+<script src="addon-webgl.js"></script>
+<script src="terminal-app.js"></script>
+</body>
+</html>

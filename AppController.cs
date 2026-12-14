@@ -1,0 +1,884 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Windows.Threading;
+using Microsoft.Win32;
+using Drawing = System.Drawing;
+using WinForms = System.Windows.Forms;
+
+namespace BureautiqueApp;
+
+/// <summary>
+/// Le « cerveau » de l'appli : garde la config, les widgets, l'icône près de l'horloge,
+/// et fait le lien entre l'interface (MainWindow) et Windows.
+/// </summary>
+public sealed class AppController
+{
+    private const string RunKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
+    private const string RunValueName = "BureautiqueApp";
+
+    public static readonly double[] Scales = { 0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0 };
+
+    public AppConfig Config { get; }
+    public bool IsQuitting { get; private set; }
+    public bool WidgetsHidden { get; private set; }
+    public IReadOnlyList<GifWidget> Widgets => _widgets;
+
+    /// <summary>Prévient l'interface quand la liste des widgets change.</summary>
+    public event Action? WidgetsChanged;
+
+    /// <summary>Préviennent l'interface quand un raccourci a changé l'affichage ou les couleurs.</summary>
+    public event Action? DisplayChanged;
+    public event Action? ColorsChanged;
+
+    /// <summary>Prévient l'interface quand le crosshair s'affiche / se cache.</summary>
+    public event Action? CrosshairStatusChanged;
+    public string CrosshairStatus { get; private set; } = "";
+
+    private readonly List<GifWidget> _widgets = new();
+    private readonly WinForms.NotifyIcon _tray;
+    private readonly DispatcherTimer _saveTimer;
+    private MainWindow? _window;
+    private bool _hideTipShown;
+    private readonly CrosshairOverlay _overlay = new();
+    private readonly HotkeyManager _hotkeys = new();
+    private ConfirmWindow? _pendingConfirm;
+    private readonly DispatcherTimer _crosshairTimer = new() { Interval = TimeSpan.FromSeconds(1.5) };
+    private readonly FpsMonitor _fps = new();
+    private FpsOverlay? _fpsOverlay;
+
+    public AppController(bool startHidden)
+    {
+        Config = AppConfig.Load();
+        ThemeManager.Apply(Config.Appearance);
+
+        _saveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
+        _saveTimer.Tick += (_, _) => { _saveTimer.Stop(); Config.Save(); };
+
+        _tray = BuildTray();
+        InteractiveWidgets.App = this;
+        RestoreWidgets();
+        InitCrosshair();
+
+        _hotkeys.Pressed += OnHotkey;
+        RegisterHotkeys();
+        if (Config.Overlay.Enabled) SetFpsOverlayEnabled(true);
+
+        if (Config.ReapplyColorsAtStartup)
+        {
+            foreach (var (device, settings) in Config.Colors.ToList())
+                if (!settings.IsDefault) ApplyColors(device, settings);
+        }
+
+        // HWiNFO (température du Ryzen) lancé avec l'appli si demandé.
+        HwInfoReader.CustomPath = Config.HwInfoPath;
+        if (Config.HwInfoAutoStart) HwInfoReader.Launch();
+
+        // Premier lancement sur ce PC : petit assistant en 3 écrans (thème, écran, widgets).
+        // Ceux qui avaient déjà des réglages (mise à jour) ne le voient pas.
+        if (!Config.FirstRunDone)
+        {
+            if (AppConfig.IsBrandNew) new FirstRunWindow(this).ShowDialog();
+            Config.FirstRunDone = true;
+            Config.Save();
+        }
+
+        if (AppConfig.RestoredFromBackup)
+            ToastWindow.Notify("Les réglages étaient abîmés : ils ont été restaurés depuis la dernière sauvegarde.");
+
+        // Relance juste après une mise à jour installée depuis le launcher (UpdateInstaller).
+        var args = Environment.GetCommandLineArgs();
+        if (args.Contains("--updated", StringComparer.OrdinalIgnoreCase))
+            ToastWindow.Notify($"BlopbLauncher a été mis à jour (version {UpdateChecker.ShortSha}).");
+        else if (args.Contains("--update-failed", StringComparer.OrdinalIgnoreCase))
+            ToastWindow.Notify("La mise à jour n'a pas pu être installée : l'ancienne version a été relancée.");
+
+        if (!startHidden) ShowMainWindow();
+        else UpdateBackgroundMode();
+
+        CheckUpdatesSoon();
+    }
+
+    /// <summary>
+    /// Une seule vérification discrète des mises à jour, 5 s après le lancement
+    /// (le temps que Windows ait le réseau). Petite notification si une version plus récente existe.
+    /// </summary>
+    private static void CheckUpdatesSoon()
+    {
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
+        timer.Tick += async (_, _) =>
+        {
+            timer.Stop();
+            await UpdateChecker.CheckAsync();
+            if (UpdateChecker.State == UpdateState.Available)
+                ToastWindow.Notify(UpdateInstaller.CanInstall
+                    ? $"Mise à jour disponible ({UpdateChecker.Detail}) : clique sur « Installer la mise à jour » dans le launcher."
+                    : $"Mise à jour disponible : {UpdateChecker.Detail}.");
+        };
+        timer.Start();
+    }
+
+    // =====================================================================
+    //  Fenêtre principale
+    // =====================================================================
+
+    /// <summary>Ouvre le launcher au centre de l'écran choisi dans l'assistant (s'il est encore branché).</summary>
+    private void PlaceOnStartMonitor(System.Windows.Window window)
+    {
+        if (string.IsNullOrEmpty(Config.StartMonitor)) return;
+        var screen = WinForms.Screen.AllScreens.FirstOrDefault(s => s.DeviceName == Config.StartMonitor);
+        if (screen == null || screen.Primary) return;
+        var primary = WinForms.Screen.PrimaryScreen;
+        double scale = primary != null && System.Windows.SystemParameters.PrimaryScreenWidth > 0
+            ? primary.Bounds.Width / System.Windows.SystemParameters.PrimaryScreenWidth : 1;
+        var a = screen.WorkingArea;
+        double w = double.IsNaN(window.Width) ? 1100 : window.Width, h = double.IsNaN(window.Height) ? 720 : window.Height;
+        window.WindowStartupLocation = System.Windows.WindowStartupLocation.Manual;
+        window.Left = a.Left / scale + (a.Width / scale - w) / 2;
+        window.Top = a.Top / scale + (a.Height / scale - h) / 2;
+    }
+
+    public void ShowMainWindow()
+    {
+        if (_window == null)
+        {
+            _window = new MainWindow(this);
+            _window.Closed += OnMainWindowClosed;
+            PlaceOnStartMonitor(_window);
+        }
+        UpdateBackgroundMode();
+        _window.Show();
+        if (_window.WindowState == System.Windows.WindowState.Minimized)
+            _window.WindowState = System.Windows.WindowState.Normal;
+        _window.Activate();
+    }
+
+    /// <summary>
+    /// La fenêtre est vraiment fermée (pas juste cachée) : toute sa mémoire est libérée.
+    /// Elle est recréée au prochain clic sur l'icône. L'appli passe en mode économie.
+    /// </summary>
+    private void OnMainWindowClosed(object? sender, EventArgs e)
+    {
+        _window = null;
+        if (IsQuitting) return;
+        UpdateBackgroundMode();
+        var trim = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+        trim.Tick += (_, _) =>
+        {
+            trim.Stop();
+            if (_window == null) PowerSaver.TrimMemory();
+        };
+        trim.Start();
+    }
+
+    /// <summary>Mode économie quand la fenêtre est fermée (sauf si l'overlay FPS tourne, pour qu'il reste précis).</summary>
+    private void UpdateBackgroundMode() =>
+        PowerSaver.SetBackground(_window == null && !Config.Overlay.Enabled);
+
+    public void OnMainWindowHidden()
+    {
+        if (_hideTipShown) return;
+        _hideTipShown = true;
+        _tray.ShowBalloonTip(2500, "BlopbLauncher",
+            "L'appli continue de tourner ici pour garder tes widgets. Clic droit → Quitter pour la fermer.",
+            WinForms.ToolTipIcon.Info);
+    }
+
+    public void Quit()
+    {
+        IsQuitting = true;
+        _saveTimer.Stop();
+        Config.Save();
+        _tray.Visible = false;
+        _tray.Dispose();
+        foreach (var w in _widgets.ToList()) w.Close();
+        _crosshairTimer.Stop();
+        _hotkeys.Dispose();
+        _overlay.Close();
+        _fpsOverlay?.Close();
+        _fps.Dispose();
+        _window?.Close();
+        System.Windows.Application.Current.Shutdown();
+    }
+
+    // =====================================================================
+    //  Widgets
+    // =====================================================================
+
+    public bool AddWidget(string path) => AddWidget(new WidgetConfig { ImagePath = path });
+
+    /// <summary>Ajoute un widget (GIF ou prédéfini) au centre de l'écran principal, ou à sa position si demandé.</summary>
+    public bool AddWidget(WidgetConfig config, bool keepPosition = false)
+    {
+        if (!keepPosition)
+        {
+            var area = System.Windows.SystemParameters.WorkArea;
+            config.X = (int)(area.Left + area.Width / 2 - 170);
+            config.Y = (int)(area.Top + area.Height / 2 - 120);
+        }
+
+        var widget = CreateWidget(config);
+        if (widget == null) return false;
+
+        Config.Widgets.Add(config);
+        if (!WidgetsHidden) widget.Show();
+        OnWidgetChanged();
+        return true;
+    }
+
+    /// <summary>Met tous les widgets sur le bureau, en normal ou au premier plan.</summary>
+    public void SetAllWidgetsMode(WidgetMode mode)
+    {
+        foreach (var w in _widgets) w.SetMode(mode);
+    }
+
+    public void RemoveWidget(GifWidget widget)
+    {
+        _widgets.Remove(widget);
+        Config.Widgets.Remove(widget.Config);
+        widget.Close();
+        OnWidgetChanged();
+    }
+
+    public void ResizeWidget(GifWidget widget, int direction)
+    {
+        // Cherche la taille la plus proche dans la liste, puis passe à la suivante / précédente.
+        int index = Array.FindIndex(Scales, s => s >= widget.Config.Scale - 0.001);
+        if (index < 0) index = Scales.Length - 1;
+        index = Math.Clamp(index + direction, 0, Scales.Length - 1);
+        widget.SetScale(Scales[index]);
+    }
+
+    public void CycleWidgetMode(GifWidget widget)
+    {
+        var next = widget.Config.Mode switch
+        {
+            WidgetMode.Desktop => WidgetMode.Normal,
+            WidgetMode.Normal => WidgetMode.TopMost,
+            _ => WidgetMode.Desktop
+        };
+        widget.SetMode(next);
+    }
+
+    public void ToggleWidgets()
+    {
+        WidgetsHidden = !WidgetsHidden;
+        foreach (var w in _widgets)
+        {
+            if (WidgetsHidden) w.Hide();
+            else { w.Show(); w.ApplyMode(); }
+        }
+        WidgetsChanged?.Invoke();
+    }
+
+    private GifWidget? CreateWidget(WidgetConfig config)
+    {
+        if (config.Kind == WidgetKind.Gif && !File.Exists(config.ImagePath)) return null;
+        var widget = new GifWidget(config, OnWidgetChanged, RemoveWidget);
+        if (!widget.HasImage)
+        {
+            widget.Close();
+            return null;
+        }
+        _widgets.Add(widget);
+        return widget;
+    }
+
+    private void RestoreWidgets()
+    {
+        foreach (var config in Config.Widgets.ToList())
+        {
+            var widget = CreateWidget(config);
+            if (widget == null)
+            {
+                Config.Widgets.Remove(config); // image supprimée ou déplacée
+                continue;
+            }
+
+            // Si le widget est hors de tous les écrans (écran débranché…), on le ramène.
+            var screens = new System.Windows.Rect(System.Windows.SystemParameters.VirtualScreenLeft,
+                System.Windows.SystemParameters.VirtualScreenTop, System.Windows.SystemParameters.VirtualScreenWidth,
+                System.Windows.SystemParameters.VirtualScreenHeight);
+            if (!screens.IntersectsWith(new System.Windows.Rect(config.X, config.Y, widget.Width, widget.Height)))
+            {
+                var area = System.Windows.SystemParameters.WorkArea;
+                config.X = (int)area.Left + 50;
+                config.Y = (int)area.Top + 50;
+                widget.Left = config.X;
+                widget.Top = config.Y;
+            }
+            widget.Show();
+        }
+        ScheduleSave();
+    }
+
+    private void OnWidgetChanged()
+    {
+        ScheduleSave();
+        WidgetsChanged?.Invoke();
+    }
+
+    // =====================================================================
+    //  Couleurs
+    // =====================================================================
+
+    /// <summary>Applique les couleurs. Renvoie si le gamma et la saturation ont marché.</summary>
+    public (bool GammaOk, bool SaturationOk) ApplyColors(string device, ColorSettings settings)
+    {
+        Config.Colors[device] = settings.Clone();
+
+        bool gammaOk = ColorManager.Apply(device, settings);
+        bool saturationOk = GpuVendor.SaturationSupported(device)
+            ? GpuVendor.SetSaturation(device, settings.Saturation)
+            : settings.Saturation == 100;
+
+        ScheduleSave();
+        return (gammaOk, saturationOk);
+    }
+
+    public bool SaturationSupported(string device) => GpuVendor.SaturationSupported(device);
+
+    public void ResetAllColors()
+    {
+        foreach (var monitor in DisplayManager.GetMonitors())
+            ApplyColors(monitor.DeviceName, new ColorSettings());
+    }
+
+    // =====================================================================
+    //  Overlay FPS
+    // =====================================================================
+
+    /// <summary>Prévient l'interface quand l'overlay s'affiche / se cache (ou que l'état des FPS change).</summary>
+    public event Action? FpsOverlayChanged;
+
+    public string? FpsError => _fps.Error;
+    public bool FpsRunning => _fps.Running;
+
+    public void SetFpsOverlayEnabled(bool enabled)
+    {
+        Config.Overlay.Enabled = enabled;
+        ScheduleSave();
+        if (enabled)
+        {
+            _fps.Start();
+            if (_fpsOverlay == null)
+            {
+                _fpsOverlay = new FpsOverlay(Config.Overlay, _fps, ScheduleSave);
+                _fpsOverlay.Closed += (_, _) => _fpsOverlay = null;
+                _fpsOverlay.Show();
+            }
+        }
+        else
+        {
+            _fpsOverlay?.Close();
+            _fpsOverlay = null;
+            _fps.Stop();
+        }
+        UpdateBackgroundMode();
+        FpsOverlayChanged?.Invoke();
+    }
+
+    /// <summary>Après un changement de réglage de l'overlay (infos, taille, verrou…).</summary>
+    public void UpdateFpsOverlay()
+    {
+        ScheduleSave();
+        _fpsOverlay?.ApplySettings();
+    }
+
+    /// <summary>Remet l'overlay en haut à gauche de l'écran principal (s'il est perdu).</summary>
+    public void ResetFpsOverlayPosition()
+    {
+        Config.Overlay.X = 24;
+        Config.Overlay.Y = 24;
+        if (_fpsOverlay != null)
+        {
+            _fpsOverlay.Left = 24;
+            _fpsOverlay.Top = 24;
+        }
+        ScheduleSave();
+    }
+
+    /// <summary>Réessaie de démarrer la lecture des FPS (après avoir réglé les droits).</summary>
+    public void RetryFps()
+    {
+        _fps.Stop();
+        if (Config.Overlay.Enabled) _fps.Start();
+        FpsOverlayChanged?.Invoke();
+    }
+
+    /// <summary>
+    /// Ajoute ton compte Windows au groupe « Utilisateurs du journal de performances » (une seule fois).
+    /// Windows demande l'accord administrateur ; il faut ensuite se déconnecter / reconnecter.
+    /// </summary>
+    public bool GrantFpsPermission()
+    {
+        string user = System.Security.Principal.WindowsIdentity.GetCurrent().Name.Replace("'", "''");
+        string command = $"Add-LocalGroupMember -SID 'S-1-5-32-559' -Member '{user}' -ErrorAction SilentlyContinue";
+        try
+        {
+            var process = Process.Start(new ProcessStartInfo
+            {
+                FileName = "powershell.exe",
+                Arguments = $"-NoProfile -WindowStyle Hidden -Command \"{command}\"",
+                Verb = "runas",
+                UseShellExecute = true,
+                WindowStyle = ProcessWindowStyle.Hidden
+            });
+            process?.WaitForExit(15000);
+            return process?.ExitCode == 0;
+        }
+        catch
+        {
+            return false; // l'utilisateur a refusé la fenêtre administrateur
+        }
+    }
+
+    /// <summary>Relance l'appli en administrateur (les FPS marchent alors tout de suite).</summary>
+    public void RestartAsAdmin()
+    {
+        string? exe = Environment.ProcessPath;
+        if (exe == null) return;
+        try
+        {
+            Process.Start(new ProcessStartInfo { FileName = exe, Arguments = "--restart", Verb = "runas", UseShellExecute = true });
+        }
+        catch
+        {
+            return; // refusé
+        }
+        Quit();
+    }
+
+    // =====================================================================
+    //  Crosshair
+    // =====================================================================
+
+    private void InitCrosshair()
+    {
+        _overlay.SetCrosshair(Config.Crosshair.Current);
+        _overlay.MonitorDevice = Config.Crosshair.Monitor;
+        _overlay.Prepare();
+        _overlay.Recenter();
+
+        // Toutes les 1,5 s : vérifie si Valorant tourne et garde le crosshair devant le jeu.
+        _crosshairTimer.Tick += (_, _) => UpdateCrosshairVisibility();
+        _crosshairTimer.Start();
+        UpdateCrosshairVisibility();
+    }
+
+    public void SetCrosshairEnabled(bool enabled)
+    {
+        Config.Crosshair.Enabled = enabled;
+        ScheduleSave();
+        UpdateCrosshairVisibility();
+    }
+
+    /// <summary>Choisit l'écran du crosshair (vide = écran principal).</summary>
+    public void SetCrosshairMonitor(string device)
+    {
+        Config.Crosshair.Monitor = device;
+        _overlay.MonitorDevice = device;
+        _overlay.Recenter();
+        ScheduleSave();
+    }
+
+    public void SetCrosshairAutoHide(bool autoHide)
+    {
+        Config.Crosshair.AutoHideInValorant = autoHide;
+        ScheduleSave();
+        UpdateCrosshairVisibility();
+    }
+
+    public void SetCrosshair(CrosshairStyle style)
+    {
+        Config.Crosshair.Current = style.Clone();
+        _overlay.SetCrosshair(style);
+        ScheduleSave();
+    }
+
+    public void SaveCustomCrosshair(CrosshairStyle style)
+    {
+        Config.Crosshair.Custom.Add(style.Clone());
+        ScheduleSave();
+    }
+
+    public void DeleteCustomCrosshair(string id)
+    {
+        Config.Crosshair.Custom.RemoveAll(c => c.Id == id);
+        ScheduleSave();
+    }
+
+    private void UpdateCrosshairVisibility()
+    {
+        var settings = Config.Crosshair;
+        // Crosshair coupé : plus besoin de surveiller quoi que ce soit (le minuteur s'arrête).
+        _crosshairTimer.IsEnabled = settings.Enabled;
+        bool valorant = settings.Enabled && settings.AutoHideInValorant && IsRunning("VALORANT-Win64-Shipping");
+        bool show = settings.Enabled && !valorant;
+
+        if (show)
+        {
+            if (!_overlay.IsVisible) _overlay.Show();
+            _overlay.KeepOnTop();
+        }
+        else if (_overlay.IsVisible)
+        {
+            _overlay.Hide();
+        }
+
+        string status = !settings.Enabled ? "Crosshair désactivé."
+            : valorant ? "Masqué : Valorant est lancé (sécurité anti-ban)."
+            : "Crosshair affiché au centre de l'écran principal.";
+        if (status != CrosshairStatus)
+        {
+            CrosshairStatus = status;
+            CrosshairStatusChanged?.Invoke();
+        }
+    }
+
+    private static bool IsRunning(string processName)
+    {
+        var processes = Process.GetProcessesByName(processName);
+        foreach (var p in processes) p.Dispose();
+        return processes.Length > 0;
+    }
+
+    // =====================================================================
+    //  Affichage (résolution / Hz) avec confirmation
+    // =====================================================================
+
+    /// <summary>
+    /// Applique un mode d'affichage, puis demande « Garder ? » (15 s, sinon retour en arrière).
+    /// Utilisé par la page Affichage ET par les raccourcis.
+    /// </summary>
+    public bool RequestDisplayChange(string device, DisplayMode mode, System.Windows.Window? owner = null)
+    {
+        if (_pendingConfirm != null) return false; // une confirmation est déjà ouverte
+
+        if (DisplayManager.GetCurrentMode(device) == mode)
+        {
+            ToastWindow.Notify($"Déjà en {mode.Width} × {mode.Height} @ {mode.Frequency} Hz");
+            return false;
+        }
+
+        var (ok, message) = DisplayManager.ApplyTemporary(device, mode);
+        if (!ok)
+        {
+            ToastWindow.Notify("Windows a refusé ce mode : " + message);
+            return false;
+        }
+
+        var confirm = new ConfirmWindow(15, ConfirmHotkeyText());
+        if (owner is { IsVisible: true }) confirm.Owner = owner;
+        _pendingConfirm = confirm;
+        bool keep;
+        try
+        {
+            keep = confirm.ShowDialog() == true;
+        }
+        finally
+        {
+            _pendingConfirm = null;
+        }
+
+        if (keep) DisplayManager.Commit(device, mode);
+        else DisplayManager.Revert(device);
+
+        ToastWindow.Notify(keep ? $"Affichage : {mode.Width} × {mode.Height} @ {mode.Frequency} Hz" : "Affichage restauré");
+        DisplayChanged?.Invoke();
+        return keep;
+    }
+
+    private string? ConfirmHotkeyText()
+    {
+        var binding = Config.Hotkeys.FirstOrDefault(h => h.Action == HotkeyAction.ConfirmDisplay && h.Key != 0);
+        return binding == null ? null : HotkeyText.Combo(binding);
+    }
+
+    // =====================================================================
+    //  Raccourcis clavier
+    // =====================================================================
+
+    /// <summary>(Ré)enregistre tous les raccourcis. Renvoie ceux qui sont déjà pris par un autre logiciel.</summary>
+    public List<HotkeyBinding> RegisterHotkeys() => _hotkeys.RegisterAll(Config.Hotkeys);
+
+    /// <summary>Coupe les raccourcis pendant qu'on en enregistre un nouveau.</summary>
+    public void SuspendHotkeys() => _hotkeys.UnregisterAll();
+
+    public List<HotkeyBinding> AddHotkey(HotkeyBinding binding)
+    {
+        Config.Hotkeys.Add(binding);
+        ScheduleSave();
+        return RegisterHotkeys();
+    }
+
+    public void RemoveHotkey(string id)
+    {
+        Config.Hotkeys.RemoveAll(h => h.Id == id);
+        ScheduleSave();
+        RegisterHotkeys();
+    }
+
+    private void OnHotkey(HotkeyBinding b)
+    {
+        string? device = b.Device ?? DisplayManager.GetMonitors().FirstOrDefault(m => m.IsPrimary)?.DeviceName;
+
+        switch (b.Action)
+        {
+            case HotkeyAction.OpenApp:
+                ShowMainWindow();
+                break;
+
+            case HotkeyAction.ToggleCrosshair:
+                SetCrosshairEnabled(!Config.Crosshair.Enabled);
+                ToastWindow.Notify(Config.Crosshair.Enabled ? "Crosshair activé" : "Crosshair désactivé");
+                break;
+
+            case HotkeyAction.ToggleWidgets:
+                ToggleWidgets();
+                ToastWindow.Notify(WidgetsHidden ? "Widgets masqués" : "Widgets affichés");
+                break;
+
+            case HotkeyAction.ToggleFpsOverlay:
+                SetFpsOverlayEnabled(!Config.Overlay.Enabled);
+                ToastWindow.Notify(Config.Overlay.Enabled ? "Overlay FPS affiché" : "Overlay FPS masqué");
+                break;
+
+            case HotkeyAction.ConfirmDisplay:
+                if (_pendingConfirm != null) _pendingConfirm.Confirm();
+                else ToastWindow.Notify("Aucun changement d'affichage à valider");
+                break;
+
+            case HotkeyAction.Resolution when device != null:
+                ChangeResolution(device, b.Argument);
+                break;
+
+            case HotkeyAction.Frequency when device != null:
+                ChangeFrequency(device, b.Argument);
+                break;
+
+            case HotkeyAction.ColorPreset when device != null:
+                if (ColorPresets.All.TryGetValue(b.Argument, out var preset))
+                {
+                    ApplyColors(device, preset.Clone());
+                    ColorsChanged?.Invoke();
+                    ToastWindow.Notify("Couleurs : " + ColorPresets.Label(b.Argument));
+                }
+                break;
+        }
+    }
+
+    private void ChangeResolution(string device, string argument)
+    {
+        var parts = argument.Split('x');
+        if (parts.Length != 2 || !int.TryParse(parts[0], out int w) || !int.TryParse(parts[1], out int h)) return;
+
+        var current = DisplayManager.GetCurrentMode(device);
+        var candidates = DisplayManager.GetModes(device).Where(m => m.Width == w && m.Height == h).ToList();
+        if (candidates.Count == 0)
+        {
+            ToastWindow.Notify($"{w} × {h} n'est pas disponible sur cet écran");
+            return;
+        }
+        // On garde les Hz actuels si possible, sinon les plus élevés.
+        var mode = candidates.Any(m => m.Frequency == current?.Frequency)
+            ? candidates.First(m => m.Frequency == current?.Frequency)
+            : candidates.OrderByDescending(m => m.Frequency).First();
+        RequestDisplayChange(device, mode, _window);
+    }
+
+    private void ChangeFrequency(string device, string argument)
+    {
+        if (!int.TryParse(argument, out int hz)) return;
+        if (DisplayManager.GetCurrentMode(device) is not { } current) return;
+
+        var mode = new DisplayMode(current.Width, current.Height, hz);
+        if (!DisplayManager.GetModes(device).Contains(mode))
+        {
+            ToastWindow.Notify($"{hz} Hz n'est pas disponible en {current.Width} × {current.Height}");
+            return;
+        }
+        RequestDisplayChange(device, mode, _window);
+    }
+
+    // =====================================================================
+    //  Veille : extinction / redémarrage / mise en veille programmés
+    // =====================================================================
+
+    public enum PowerAction { Shutdown, Restart, Sleep }
+
+    public DateTime? PowerTarget { get; private set; }
+    public PowerAction PowerActionKind { get; private set; }
+    public event Action? PowerTimerChanged;
+    private DispatcherTimer? _powerTimer;
+    private bool _oneMinuteWarned;
+
+    public static string PowerLabel(PowerAction action) => action switch
+    {
+        PowerAction.Restart => "Redémarrage",
+        PowerAction.Sleep => "Mise en veille",
+        _ => "Extinction"
+    };
+
+    [System.Runtime.InteropServices.DllImport("powrprof.dll")]
+    private static extern bool SetSuspendState(bool hibernate, bool forceCritical, bool disableWakeEvent);
+
+    public void StartPowerTimer(TimeSpan delay, PowerAction action)
+    {
+        if (PowerTarget != null) CancelPowerTimer(silent: true);
+        if (delay < TimeSpan.FromMinutes(1)) delay = TimeSpan.FromMinutes(1);
+        if (delay > TimeSpan.FromHours(8)) delay = TimeSpan.FromHours(8);
+
+        PowerTarget = DateTime.Now + delay;
+        PowerActionKind = action;
+        _oneMinuteWarned = false;
+
+        // Éteindre / redémarrer : c'est Windows qui s'en charge (ça marche même si l'appli est fermée).
+        if (action != PowerAction.Sleep)
+            RunShutdown($"{(action == PowerAction.Shutdown ? "/s" : "/r")} /t {(int)delay.TotalSeconds} /c \"BlopbLauncher : {PowerLabel(action).ToLower()} programmé(e)\"");
+
+        _powerTimer ??= new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        _powerTimer.Tick -= OnPowerTick;
+        _powerTimer.Tick += OnPowerTick;
+        _powerTimer.Start();
+
+        ToastWindow.Notify($"{PowerLabel(action)} à {PowerTarget:HH:mm}");
+        PowerTimerChanged?.Invoke();
+    }
+
+    public void CancelPowerTimer(bool silent = false)
+    {
+        if (PowerTarget == null) return;
+        if (PowerActionKind != PowerAction.Sleep) RunShutdown("/a"); // annule l'extinction Windows
+        PowerTarget = null;
+        _powerTimer?.Stop();
+        if (!silent) ToastWindow.Notify("Extinction programmée annulée");
+        PowerTimerChanged?.Invoke();
+    }
+
+    private void OnPowerTick(object? sender, EventArgs e)
+    {
+        if (PowerTarget is not { } target) return;
+        var left = target - DateTime.Now;
+
+        if (!_oneMinuteWarned && left <= TimeSpan.FromSeconds(60))
+        {
+            _oneMinuteWarned = true;
+            ToastWindow.Notify($"{PowerLabel(PowerActionKind)} dans 1 minute");
+        }
+
+        if (left <= TimeSpan.Zero)
+        {
+            var action = PowerActionKind;
+            PowerTarget = null;
+            _powerTimer?.Stop();
+            PowerTimerChanged?.Invoke();
+            if (action == PowerAction.Sleep) SetSuspendState(false, false, false);
+            // (Éteindre / redémarrer : Windows le fait de lui-même.)
+        }
+    }
+
+    private static void RunShutdown(string arguments)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo("shutdown", arguments) { CreateNoWindow = true, UseShellExecute = false });
+        }
+        catch
+        {
+            ToastWindow.Notify("Impossible de programmer l'extinction");
+        }
+    }
+
+    // =====================================================================
+    //  Aim trainer : historique
+    // =====================================================================
+
+    public void AddAimResult(AimResult result)
+    {
+        Config.AimHistory.Insert(0, result);
+        if (Config.AimHistory.Count > 10) Config.AimHistory.RemoveRange(10, Config.AimHistory.Count - 10);
+        ScheduleSave();
+    }
+
+    public void SaveSoon() => ScheduleSave();
+
+    // =====================================================================
+    //  Apparence
+    // =====================================================================
+
+    public void ApplyAppearance()
+    {
+        ThemeManager.Apply(Config.Appearance);
+        ScheduleSave();
+    }
+
+    // =====================================================================
+    //  Démarrage avec Windows
+    // =====================================================================
+
+    public bool StartWithWindows
+    {
+        get
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(RunKeyPath);
+            return key?.GetValue(RunValueName) != null;
+        }
+        set
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(RunKeyPath, writable: true);
+            if (key == null) return;
+            if (value) key.SetValue(RunValueName, $"\"{Environment.ProcessPath}\" --tray");
+            else key.DeleteValue(RunValueName, throwOnMissingValue: false);
+        }
+    }
+
+    // =====================================================================
+    //  Icône près de l'horloge
+    // =====================================================================
+
+    private WinForms.NotifyIcon BuildTray()
+    {
+        var menu = new WinForms.ContextMenuStrip();
+        menu.Items.Add("Ouvrir", null, (_, _) => ShowMainWindow());
+        menu.Items.Add("Masquer / afficher les widgets", null, (_, _) => ToggleWidgets());
+        menu.Items.Add("Couleurs normales", null, (_, _) => ResetAllColors());
+        menu.Items.Add("Crosshair on / off", null, (_, _) => SetCrosshairEnabled(!Config.Crosshair.Enabled));
+        menu.Items.Add(new WinForms.ToolStripSeparator());
+        menu.Items.Add("Quitter", null, (_, _) => Quit());
+        DarkMenu.Apply(menu);
+
+        var tray = new WinForms.NotifyIcon
+        {
+            Icon = LoadIcon(),
+            Text = "BlopbLauncher",
+            ContextMenuStrip = menu,
+            Visible = true
+        };
+        tray.MouseClick += (_, e) =>
+        {
+            if (e.Button == WinForms.MouseButtons.Left) ShowMainWindow();
+        };
+        return tray;
+    }
+
+    private static Drawing.Icon LoadIcon()
+    {
+        try
+        {
+            return Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath ?? "") ?? Drawing.SystemIcons.Application;
+        }
+        catch
+        {
+            return Drawing.SystemIcons.Application;
+        }
+    }
+
+    private void ScheduleSave()
+    {
+        _saveTimer.Stop();
+        _saveTimer.Start();
+    }
+}

@@ -1,0 +1,6 @@
+Windows Registry Editor Version 5.00
+
+; Autorise des reglages de couleurs plus forts dans Bureautique App.
+; Double-clic > Oui, puis redemarre le PC. Pour annuler : supprime la valeur GdiIcmGammaRange.
+[HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ICM]
+"GdiIcmGammaRange"=dword:00000100

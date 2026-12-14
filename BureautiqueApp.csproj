@@ -1,0 +1,64 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <ApplicationIcon>app.ico</ApplicationIcon>
+    <AssemblyName>BureautiqueApp</AssemblyName>
+    <RootNamespace>BureautiqueApp</RootNamespace>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <NoWarn>$(NoWarn);SYSLIB1054;CA1416</NoWarn>
+
+    <!-- Optimisations : moins de mémoire et de processeur en tâche de fond. -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection> <!-- pas de thread de nettoyage permanent -->
+    <ServerGarbageCollector>false</ServerGarbageCollector>
+    <TieredPGO>true</TieredPGO>
+    <SatelliteResourceLanguages>fr</SatelliteResourceLanguages>     <!-- n'embarque pas les traductions inutiles -->
+    <Optimize Condition="'$(Configuration)' == 'Release'">true</Optimize>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Anciens fichiers de la version 1 : ignorés (tu peux les supprimer). -->
+    <Compile Remove="MainForm.cs;ConfirmDialog.cs" />
+    <!-- Ne pas embarquer les anciens builds dans l'exe -->
+    <None Remove="App\**;BlopbLauncher-portable.zip;local ai 2\**" />
+    <Compile Remove="App\**;local ai 2\**" />
+    <Content Remove="local ai 2\**" />
+    <Resource Include="app.ico" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Fichiers du terminal (xterm.js, licence MIT) copiés à côté de l'exe. -->
+    <None Update="Assets\Terminal\**\*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- WMI : pour lire le nom des composants (processeur, RAM, SSD…). -->
+    <PackageReference Include="System.Management" Version="8.0.0" />
+    <PackageReference Include="Microsoft.Diagnostics.Tracing.TraceEvent" Version="3.1.29" />
+    <!-- Terminal intégré (onglet IA locale) : moteur d'Edge déjà présent dans Windows 11. -->
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" />
+  </ItemGroup>
+
+  <!-- Mises à jour : grave le numéro du commit Git dans l'exe (comparé à GitHub par UpdateChecker).
+       Si Git n'est pas trouvé, la compilation continue quand même. -->
+  <Target Name="BlopbCommitSha" BeforeTargets="CreateGeneratedAssemblyInfoInputsCacheFile">
+    <Exec Command="git rev-parse HEAD" WorkingDirectory="$(MSBuildProjectDirectory)" ConsoleToMSBuild="true"
+          IgnoreExitCode="true" ContinueOnError="true" StandardOutputImportance="low" StandardErrorImportance="low"
+          EchoOff="true">
+      <Output TaskParameter="ConsoleOutput" PropertyName="BlopbSha" />
+      <Output TaskParameter="ExitCode" PropertyName="BlopbShaExit" />
+    </Exec>
+    <ItemGroup Condition="'$(BlopbShaExit)' == '0'">
+      <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+        <_Parameter1>CommitSha</_Parameter1>
+        <_Parameter2>$(BlopbSha.Trim())</_Parameter2>
+      </AssemblyAttribute>
+    </ItemGroup>
+  </Target>
+
+</Project>
