@@ -35,6 +35,39 @@ public sealed class ParticleLayer : FrameworkElement
     private static readonly Brush SunBrush = MakeSoft("#FDE68A");
     private static readonly Brush FireflyBrush = MakeSoft("#D9F99D");
 
+    // Thèmes « univers ».
+    private static readonly Brush[] ConfettiBrushes =
+        { ThemeArt.Solid("#E8A33D"), ThemeArt.Solid("#1E3A8A"), ThemeArt.Solid("#B91C1C"), ThemeArt.Solid("#15803D"), ThemeArt.Solid("#F5EBC8"), ThemeArt.Solid("#7C3AED") };
+    private static readonly Brush[] PixelBrushes =
+        { ThemeArt.Solid("#22D3EE"), ThemeArt.Solid("#A78BFA"), ThemeArt.Solid("#F472B6"), ThemeArt.Solid("#FACC15"), ThemeArt.Solid("#4ADE80") };
+    private static readonly Brush[] StreakBrushes = { MakeStreak("#22D3EE"), MakeStreak("#F0ABFC"), MakeStreak("#FFFFFF") };
+    private static readonly Brush StarBrush = MakeSoft("#FDF2F8");
+    private static readonly Brush CodeBrush = ThemeArt.Solid("#4ADE80");
+    private static readonly Brush CodeAlertBrush = ThemeArt.Solid("#F87171");
+    private static readonly string[] CodeWords =
+        { "0x3F", "1F", "A7", "0", "1", "FF", "0xC0DE", "7E", "B4", "01101", "ACK", "SYN", "E9", "42", "::", "/dev", "0xBEEF", "rm", "ssh", "ping" };
+    private static readonly Dictionary<(int, bool), FormattedText> CodeTexts = new();
+
+    private static Brush MakeStreak(string hex)
+    {
+        var c = ThemeArt.C(hex);
+        var b = new LinearGradientBrush { StartPoint = new Point(0, 0.5), EndPoint = new Point(1, 0.5) };
+        b.GradientStops.Add(new GradientStop(Color.FromArgb(0, c.R, c.G, c.B), 0));
+        b.GradientStops.Add(new GradientStop(Color.FromArgb(220, c.R, c.G, c.B), 1));
+        b.Freeze();
+        return b;
+    }
+
+    /// <summary>Texte du thème Terminal, préparé une seule fois par mot (dessiner du texte coûte cher sinon).</summary>
+    private FormattedText CodeText(int index, bool alert)
+    {
+        if (CodeTexts.TryGetValue((index, alert), out var text)) return text;
+        text = new FormattedText(CodeWords[index], System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
+            new Typeface("Cascadia Mono, Consolas"), 13, alert ? CodeAlertBrush : CodeBrush, VisualTreeHelper.GetDpi(this).PixelsPerDip);
+        CodeTexts[(index, alert)] = text;
+        return text;
+    }
+
     private static Brush MakeSoft(string hex)
     {
         var c = ThemeArt.C(hex);
@@ -84,6 +117,11 @@ public sealed class ParticleLayer : FrameworkElement
         "bats" => (int)(4 + 10 * _density),
         "sparkles" => (int)(10 + 45 * _density),
         "fireflies" => (int)(8 + 35 * _density),
+        "confetti" => (int)(10 + 50 * _density),
+        "pixels" => (int)(10 + 45 * _density),
+        "code" => (int)(8 + 40 * _density),
+        "streaks" => (int)(4 + 22 * _density),
+        "stars" => (int)(20 + 80 * _density),
         _ => 0
     };
 
@@ -136,6 +174,42 @@ public sealed class ParticleLayer : FrameworkElement
                 p.Vy = -(8 + r.NextDouble() * 16);
                 p.Vx = (r.NextDouble() - 0.5) * 8;
                 p.Alpha = 0.35 + r.NextDouble() * 0.5;
+                break;
+            case "confetti":
+                p.Size = 0.8 + r.NextDouble() * 0.8;
+                p.X = r.NextDouble() * w;
+                p.Y = initial ? r.NextDouble() * h : -15;
+                p.Vy = 22 + r.NextDouble() * 30;
+                p.Vx = (r.NextDouble() - 0.5) * 20;
+                p.Spin = (r.NextDouble() - 0.5) * 300;
+                p.Alpha = 0.8 + r.NextDouble() * 0.2;
+                break;
+            case "pixels":
+                p.Size = 3 + r.Next(3) * 2;
+                p.X = Math.Round(r.NextDouble() * w / 4) * 4;
+                p.Y = initial ? r.NextDouble() * h : h + 10;
+                p.Vy = -(14 + r.NextDouble() * 26);
+                p.Alpha = 0.35 + r.NextDouble() * 0.5;
+                break;
+            case "code":
+                p.Variant = r.Next(CodeWords.Length) * 2 + (r.Next(12) == 0 ? 1 : 0); // de temps en temps un mot rouge
+                p.X = Math.Round(r.NextDouble() * w / 22) * 22;
+                p.Y = initial ? r.NextDouble() * h : -20;
+                p.Vy = 30 + r.NextDouble() * 70;
+                p.Alpha = 0.18 + r.NextDouble() * 0.45;
+                break;
+            case "streaks":
+                p.Size = 60 + r.NextDouble() * 160;   // longueur de la traînée
+                p.X = initial ? r.NextDouble() * w : -p.Size;
+                p.Y = r.NextDouble() * h;
+                p.Vx = 500 + r.NextDouble() * 700;
+                p.Alpha = 0.25 + r.NextDouble() * 0.5;
+                break;
+            case "stars":
+                p.Size = 0.7 + Math.Pow(r.NextDouble(), 3) * 2.4;
+                p.X = r.NextDouble() * w;
+                p.Y = r.NextDouble() * h * 0.7;
+                p.Alpha = 0.4 + r.NextDouble() * 0.6;
                 break;
             case "fireflies":
                 p.Size = 2.5 + r.NextDouble() * 3;
@@ -220,6 +294,20 @@ public sealed class ParticleLayer : FrameworkElement
                     p.X += (p.Vx + Math.Sin(_time * 0.8 + p.Phase) * 6) * dt;
                     p.Y += p.Vy * dt;
                     break;
+                case "confetti":
+                    p.X += (p.Vx + Math.Sin(_time * 2 + p.Phase) * 25) * dt;
+                    p.Y += p.Vy * dt;
+                    p.Angle += p.Spin * dt;
+                    break;
+                case "pixels":
+                case "code":
+                    p.Y += p.Vy * dt;
+                    break;
+                case "streaks":
+                    p.X += p.Vx * dt;
+                    break;
+                case "stars":
+                    break; // fixes : elles scintillent seulement
                 case "fireflies":
                     p.Vx += (_random.NextDouble() - 0.5) * 40 * dt;
                     p.Vy += (_random.NextDouble() - 0.5) * 40 * dt;
@@ -231,7 +319,7 @@ public sealed class ParticleLayer : FrameworkElement
                     break;
             }
 
-            bool gone = p.Y > h + 25 || p.Y < -30 || p.X > w + 40 || p.X < -60;
+            bool gone = p.Y > h + 25 || p.Y < -30 || p.X > w + 40 || p.X < (_kind == "streaks" ? -400 : -60);
             if (gone) _particles[i] = Spawn(initial: false);
         }
 
@@ -291,6 +379,56 @@ public sealed class ParticleLayer : FrameworkElement
                     dc.PushOpacity(p.Alpha);
                     dc.DrawGeometry(BatBrush, null, ThemeArt.Bat);
                     dc.Pop(); dc.Pop(); dc.Pop();
+                    break;
+                }
+
+                case "confetti":
+                {
+                    double flip = Math.Cos(_time * 4 + p.Phase);
+                    dc.PushTransform(new TranslateTransform(p.X, p.Y));
+                    dc.PushTransform(new RotateTransform(p.Angle));
+                    dc.PushTransform(new ScaleTransform(p.Size, p.Size * (0.2 + 0.8 * Math.Abs(flip))));
+                    dc.PushOpacity(p.Alpha);
+                    var brush = ConfettiBrushes[p.Variant % ConfettiBrushes.Length];
+                    if (p.Variant % 3 == 0) dc.DrawEllipse(brush, null, new Point(0, 0), 3.5, 3.5);
+                    else dc.DrawRectangle(brush, null, new Rect(-5, -2.5, 10, 5));
+                    dc.Pop(); dc.Pop(); dc.Pop(); dc.Pop();
+                    break;
+                }
+
+                case "pixels":
+                {
+                    // Carré qui clignote un peu, aligné sur une grille de 4 px.
+                    double blink = 0.6 + 0.4 * Math.Sign(Math.Sin(_time * 2.5 + p.Phase));
+                    dc.PushOpacity(p.Alpha * blink);
+                    dc.DrawRectangle(PixelBrushes[p.Variant % PixelBrushes.Length], null,
+                        new Rect(p.X, Math.Round(p.Y / 4) * 4, p.Size, p.Size));
+                    dc.Pop();
+                    break;
+                }
+
+                case "code":
+                {
+                    dc.PushOpacity(p.Alpha);
+                    dc.DrawText(CodeText(p.Variant / 2, p.Variant % 2 == 1), new Point(p.X, p.Y));
+                    dc.Pop();
+                    break;
+                }
+
+                case "streaks":
+                {
+                    dc.PushOpacity(p.Alpha);
+                    dc.DrawRectangle(StreakBrushes[p.Variant % StreakBrushes.Length], null, new Rect(p.X - p.Size, p.Y, p.Size, 1.6));
+                    dc.Pop();
+                    break;
+                }
+
+                case "stars":
+                {
+                    double twinkle = 0.35 + 0.65 * Math.Abs(Math.Sin(_time * 1.2 + p.Phase));
+                    dc.PushOpacity(p.Alpha * twinkle);
+                    dc.DrawEllipse(StarBrush, null, new Point(p.X, p.Y), p.Size * 1.8, p.Size * 1.8);
+                    dc.Pop();
                     break;
                 }
 

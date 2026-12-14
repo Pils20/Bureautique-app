@@ -10,7 +10,7 @@ namespace BureautiqueApp;
 /// accessoires posés sur le nom du launcher et grands décors de montagne.
 /// Chaque dessin est calculé une seule fois puis « gelé » (Freeze) : il ne coûte plus rien ensuite.
 /// </summary>
-public static class ThemeArt
+public static partial class ThemeArt
 {
     public static Color C(string hex) => (Color)ColorConverter.ConvertFromString(hex);
 
@@ -88,6 +88,7 @@ public static class ThemeArt
                 case "leaf": DrawLeafBadge(dc); break;
                 case "peak": DrawPeak(dc); break;
                 case "beanie": DrawBeanie(dc); break;
+                default: DrawUniverseBadge(dc, kind); break;   // ThemeArt.Universe.cs
             }
         }
         g.Freeze();
@@ -203,10 +204,21 @@ public static class ThemeArt
     //  Grands décors de montagne (dessinés une fois, 1600 × 1000)
     // =====================================================================
 
-    private static DrawingImage? _mountain, _snowMountain;
+    private static readonly Dictionary<string, DrawingImage> Scenes = new();
 
-    public static DrawingImage Scene(bool snowy) =>
-        snowy ? _snowMountain ??= BuildScene(true) : _mountain ??= BuildScene(false);
+    /// <summary>Grand décor du thème (calculé une fois) : montagnes, carton, arène, horizon rétro…</summary>
+    public static DrawingImage Scene(string kind)
+    {
+        if (Scenes.TryGetValue(kind, out var cached)) return cached;
+        var image = kind switch
+        {
+            "snowmountain" => BuildScene(true),
+            "mountain" => BuildScene(false),
+            _ => BuildUniverseScene(kind),          // ThemeArt.Universe.cs
+        };
+        Scenes[kind] = image;
+        return image;
+    }
 
     private const double W = 1600, H = 1000;
 

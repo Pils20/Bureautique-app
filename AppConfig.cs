@@ -135,6 +135,9 @@ public class AppConfig
     // Catégories du menu masquées (Paramètres → Catégories)
     public List<string> HiddenCategories { get; set; } = new();
 
+    // Mode de l'appli : performance | balanced | ultra (voir AppModes)
+    public string PerfMode { get; set; } = "ultra";
+
     // Météo de l'accueil ("" = pas encore choisie)
     public string HomeWeatherCity { get; set; } = "";
     public double HomeWeatherLat { get; set; }

@@ -58,6 +58,14 @@ Sur l'autre PC : dézipper, lancer `BureautiqueApp.exe`. Au tout premier lanceme
 - La carte graphique est détectée toute seule : saturation via le pilote **AMD** ou **NVIDIA** (vibrance), capteurs AMD (ADL) ou NVIDIA (NVML). Gamma / contraste / RVB marchent partout.
 - Onglet **IA locale** : l'encadré « Dépendances requises » montre ce qui manque (LM Studio, Claude Code, WebView2, modèle…) avec « Installer… ». Les profils sont créés automatiquement à partir des modèles trouvés sur ce PC.
 
+## Modes
+
+Menu **MODE** (en haut) : choisis ce que le launcher garde.
+- **Performance** : Crosshair, Overlay FPS, Aim trainer, Affichage, Couleurs, Monitoring, Wi-Fi. Pas de thème, pas de fond, pas de flou, widgets coupés.
+- **Équilibré** : Performance + Accueil, Widgets, Thèmes, Veille.
+- **Ultra** : tout.
+Rien n'est effacé : thème, fond et widgets reviennent en repassant en Équilibré ou Ultra.
+
 ## Mises à jour
 
 À chaque **push sur main**, GitHub construit l'exe tout seul et le publie en *release* (`.github/workflows/release.yml`, onglet **Actions** du dépôt, 3 à 5 min).
@@ -120,6 +128,8 @@ Sous le nom du launcher : ● **Launcher à jour** (vert) ou ● **Mise à jour 
 | `ColorPicker.cs` | Sélecteur de couleur complet (réutilisé partout) |
 | `InteractiveWidgets.cs` | Widgets Musique (+ volume), Fidget cube, Hand spinner 3D, Dessin |
 | `WeatherService.cs` / `WeatherChart.cs` / `MainWindow.Weather.cs` | Météo de la ville choisie sur 7 jours, heure par heure |
+| `AppModes.cs` / `MainWindow.Modes.cs` | Modes Performance / Équilibré / Ultra |
+| `ThemeArt.Universe.cs` / `StitchAdorner.cs` | Thèmes Atelier, ISART, Terminal, Néon Arena, Horizon Rétro |
 | `UpdateChecker.cs` / `UpdateInstaller.cs` / `MainWindow.Update.cs` | Vérification et installation des mises à jour depuis GitHub |
 | `MediaService.cs` | Musique en cours via les contrôles multimédias de Windows |
 | `RingGauge.cs` | Jauges en anneau de l'accueil |

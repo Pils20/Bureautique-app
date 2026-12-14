@@ -52,6 +52,7 @@ public sealed class AppController
     public AppController(bool startHidden)
     {
         Config = AppConfig.Load();
+        ThemeManager.Lightweight = AppModes.IsPerformance(Config.PerfMode);
         ThemeManager.Apply(Config.Appearance);
 
         _saveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
@@ -223,7 +224,7 @@ public sealed class AppController
         if (widget == null) return false;
 
         Config.Widgets.Add(config);
-        if (!WidgetsHidden) widget.Show();
+        if (!WidgetsSuppressed) widget.Show();
         OnWidgetChanged();
         return true;
     }
@@ -264,6 +265,11 @@ public sealed class AppController
 
     public void ToggleWidgets()
     {
+        if (AppModes.IsPerformance(Config.PerfMode))
+        {
+            ToastWindow.Notify("Les widgets sont coupés en mode Performance (passe en Équilibré ou Ultra).");
+            return;
+        }
         WidgetsHidden = !WidgetsHidden;
         foreach (var w in _widgets)
         {
@@ -309,9 +315,36 @@ public sealed class AppController
                 widget.Left = config.X;
                 widget.Top = config.Y;
             }
-            widget.Show();
+            if (!WidgetsSuppressed) widget.Show();
         }
         ScheduleSave();
+    }
+
+    // =====================================================================
+    //  Modes (Performance / Équilibré / Ultra)
+    // =====================================================================
+
+    /// <summary>Levé quand on change de mode (la fenêtre met à jour son menu et son thème).</summary>
+    public event Action? PerfModeChanged;
+
+    /// <summary>Widgets cachés : à la main (« Masquer tout ») ou par le mode Performance.</summary>
+    private bool WidgetsSuppressed => WidgetsHidden || AppModes.IsPerformance(Config.PerfMode);
+
+    public void SetPerfMode(string mode)
+    {
+        if (Config.PerfMode == mode) return;
+        Config.PerfMode = mode;
+        ThemeManager.Lightweight = AppModes.IsPerformance(mode);
+        ThemeManager.Apply(Config.Appearance);
+        foreach (var w in _widgets)
+        {
+            if (WidgetsSuppressed) w.Hide();
+            else { w.Show(); w.ApplyMode(); }
+        }
+        ScheduleSave();
+        PerfModeChanged?.Invoke();
+        WidgetsChanged?.Invoke();
+        ToastWindow.Notify("Mode " + AppModes.Name(mode));
     }
 
     private void OnWidgetChanged()
@@ -638,7 +671,8 @@ public sealed class AppController
 
             case HotkeyAction.ToggleWidgets:
                 ToggleWidgets();
-                ToastWindow.Notify(WidgetsHidden ? "Widgets masqués" : "Widgets affichés");
+                if (!AppModes.IsPerformance(Config.PerfMode))   // en Performance, ToggleWidgets prévient déjà
+                    ToastWindow.Notify(WidgetsHidden ? "Widgets masqués" : "Widgets affichés");
                 break;
 
             case HotkeyAction.ToggleFpsOverlay:

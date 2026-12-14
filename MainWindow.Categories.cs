@@ -35,8 +35,10 @@ public partial class MainWindow
     private void InitCategories()
     {
         CategoriesPanel.Children.Clear();
+        string mode = _app.Config.PerfMode;
         foreach (var c in Categories())
         {
+            bool allowed = AppModes.Allows(mode, c.Key);
             var box = new CheckBox
             {
                 Style = (Style)FindResource("SmallSwitch"),
@@ -44,11 +46,24 @@ public partial class MainWindow
                 IsChecked = !_app.Config.HiddenCategories.Contains(c.Key),
                 Margin = new Thickness(0, 0, 22, 10),
                 MinWidth = 150,
+                // Catégorie retirée par le mode : l'interrupteur est grisé (ton choix est gardé pour plus tard).
+                IsEnabled = allowed,
+                Opacity = allowed ? 1 : 0.45,
+                ToolTip = allowed ? null : $"Pas disponible en mode {AppModes.Name(mode)} (page Modes)",
             };
             box.Click += (_, _) => SetCategoryVisible(c, box.IsChecked == true);
             CategoriesPanel.Children.Add(box);
         }
         ApplyCategories();
+    }
+
+    /// <summary>Page d'arrivée : l'accueil, ou la 1re page visible si l'accueil est masqué (mode Performance).</summary>
+    private RadioButton LandingNav()
+    {
+        if (NavHome.Visibility == Visibility.Visible) return NavHome;
+        foreach (var child in NavPanel.Children)
+            if (child is RadioButton rb && rb != NavModes && rb.Visibility == Visibility.Visible) return rb;
+        return NavSettings;
     }
 
     private void SetCategoryVisible(Category c, bool visible)
@@ -64,13 +79,18 @@ public partial class MainWindow
     private void ApplyCategories()
     {
         var hidden = _app.Config.HiddenCategories;
+        string mode = _app.Config.PerfMode;
+        bool homeShown = AppModes.Allows(mode, "Home");
+        NavHome.Visibility = homeShown ? Visibility.Visible : Visibility.Collapsed;
+        bool leavePage = !homeShown && HomePage.Visibility == Visibility.Visible;
         foreach (var c in Categories())
         {
-            bool show = !hidden.Contains(c.Key);
+            bool show = !hidden.Contains(c.Key) && AppModes.Allows(mode, c.Key);
             c.Nav.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
-            // La page affichée vient d'être désactivée : retour à l'accueil (ce qui arrête tout ce qu'elle faisait tourner).
-            if (!show && c.Page.Visibility == Visibility.Visible) NavHome.IsChecked = true;
+            // La page affichée vient d'être désactivée : on la quitte (ce qui arrête tout ce qu'elle faisait tourner).
+            if (!show && c.Page.Visibility == Visibility.Visible) leavePage = true;
         }
+        if (leavePage && _ready) LandingNav().IsChecked = true;
 
         // Un titre de section (JEU, ÉCRAN…) disparaît si toutes ses pages sont masquées.
         TextBlock? header = null;

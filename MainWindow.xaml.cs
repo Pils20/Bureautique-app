@@ -48,6 +48,7 @@ public partial class MainWindow : Window
         InitLiveNaturePage();
         InitImageGenPage();
         InitCategories();
+        InitModesPage();
         InitUpdatePanel();
         InitWidgetsExtras();
         InitAimPage();
@@ -60,7 +61,7 @@ public partial class MainWindow : Window
         _app.ColorsChanged += LoadColorSliders;
 
         _ready = true;
-        NavHome.IsChecked = true;
+        LandingNav().IsChecked = true;   // l'accueil, ou la 1re page du mode Performance
 
         // Fenêtre active (cliquée) = animations à la fréquence de l'écran ; sinon économie.
         Activated += (_, _) => { UiFrameRate.Active = true; UpdateUiFpsMeter(); };
@@ -111,6 +112,7 @@ public partial class MainWindow : Window
         CloseLiveNature();
         CloseImageGenView();
         CloseUpdatePanel();
+        CloseModesPage();
         _monitor.Dispose();
         UpdateWifiPage(false);
         _netUsage?.Dispose();
@@ -147,12 +149,13 @@ public partial class MainWindow : Window
         else if (sender == NavBonus) ShowPage(BonusPage);
         else if (sender == NavThemes) ShowPage(ThemesPage);
         else if (sender == NavSettings) ShowPage(SettingsPage);
+        else if (sender == NavModes) ShowPage(ModesPage);
     }
 
     private void ShowPage(FrameworkElement page)
     {
         if (page != AimPage && (_aimRunning || _aimCountdown != null)) AbortAim(); // on quitte une partie en cours
-        foreach (var p in new FrameworkElement[] { HomePage, MonitoringPage, LocalAiPage, DeadlinesPage, LiveNaturePage, ImageGenPage, WidgetsPage, DisplayPage, ColorsPage, CrosshairPage, OverlayPage, WifiPage, AimPage, SleepPage, BonusPage, ThemesPage, SettingsPage })
+        foreach (var p in new FrameworkElement[] { HomePage, MonitoringPage, LocalAiPage, DeadlinesPage, LiveNaturePage, ImageGenPage, WidgetsPage, DisplayPage, ColorsPage, CrosshairPage, OverlayPage, WifiPage, AimPage, SleepPage, BonusPage, ThemesPage, SettingsPage, ModesPage })
             p.Visibility = p == page ? Visibility.Visible : Visibility.Collapsed;
         UpdateHomeTimer();
         UpdateWifiPage(page == WifiPage);
@@ -163,7 +166,7 @@ public partial class MainWindow : Window
         _settingsVisible = page == SettingsPage;
         UpdateUiFpsMeter();
         // Thèmes « neige » : les titres et cartes de la nouvelle page reçoivent leur neige.
-        if (_snowCaps.Count > 0 || ThemeManager.CurrentTheme(_app.Config.Appearance).SnowCaps)
+        if (_snowCaps.Count > 0 || HasCardDecor(ThemeManager.CurrentTheme(_app.Config.Appearance)))
             Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(AddSnowCaps));
 
         // Glisse vers le haut + fondu.

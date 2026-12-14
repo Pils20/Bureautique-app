@@ -23,9 +23,15 @@ public class AppearanceSettings
 /// </summary>
 public static class ThemeManager
 {
+    /// <summary>
+    /// Mode Performance : aucun thème, aucun fond, pas de flou derrière la fenêtre (le plus léger possible).
+    /// Les réglages ne sont pas effacés : ils reviennent en repassant en Équilibré ou Ultra.
+    /// </summary>
+    public static bool Lightweight { get; set; }
+
     /// <summary>Le thème réellement affiché (en mode automatique : celui de la période).</summary>
     public static ThemeInfo CurrentTheme(AppearanceSettings a) =>
-        ThemeCatalog.Get(a.ThemeAuto ? ThemeCatalog.ForDate(DateTime.Today) : a.Theme);
+        Lightweight ? ThemeCatalog.Classic : ThemeCatalog.Get(a.ThemeAuto ? ThemeCatalog.ForDate(DateTime.Today) : a.Theme);
 
     public static void Apply(AppearanceSettings a)
     {
@@ -43,7 +49,7 @@ public static class ThemeManager
         res["WindowTintBrush"] = Frozen(Color.FromArgb(alpha, 0x10, 0x10, 0x18));
         res["SidebarBrush"] = Frozen(Color.FromArgb((byte)Math.Clamp(alpha / 3 + 10, 0, 255), 0, 0, 0));
 
-        WindowEffects.Backdrop = a.Backdrop switch { "mica" => 2, "none" => 1, _ => 3 };
+        WindowEffects.Backdrop = Lightweight ? 1 : a.Backdrop switch { "mica" => 2, "none" => 1, _ => 3 };
         foreach (Window w in Application.Current.Windows)
             if (w is MainWindow || w is ConfirmWindow) WindowEffects.Refresh(w);
     }

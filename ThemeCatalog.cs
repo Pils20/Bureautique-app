@@ -18,7 +18,8 @@ public sealed record ThemeInfo(
     string Garland,      // none | christmas | halloween | flowers | bunting | leaves | icicles
     string Badge,        // accessoire sur le nom : santa | witch | flower | sunglasses | leaf | peak | beanie
     bool SnowCaps,       // neige posée sur les titres et les cartes
-    string Scene);       // none | mountain | snowmountain (grand décor dessiné)
+    string Scene,        // none | mountain | snowmountain | cardboard | arena | retrowave (grand décor dessiné)
+    string CardDecor = "none");  // none | stitch (coutures autour des cartes)
 
 public static class ThemeCatalog
 {
@@ -42,6 +43,18 @@ public static class ThemeCatalog
             "#34D399", "#7C3AED", "#F97316", "fireflies", "none", "peak", false, "mountain"),
         new("snowmountain", "Montagne enneigée", "Sommets et sapins sous la neige, clair de lune, stalactites de glace.",
             "#7DD3FC", "#1D4ED8", "#38BDF8", "snow", "icicles", "beanie", true, "snowmountain"),
+
+        // ----- Thèmes « univers » (dessins originaux) -----
+        new("atelier", "Atelier", "Tout est fait main : fond en carton, cartes cousues, ruban de feutre à boutons, confettis de papier.",
+            "#E8A33D", "#C2410C", "#1E3A8A", "confetti", "stitch", "button", false, "cardboard", "stitch"),
+        new("isart", "ISART", "Esprit école de jeu vidéo : pixels qui montent, barre de vie en haut, manette sur le nom.",
+            "#22D3EE", "#7C3AED", "#0891B2", "pixels", "pixels", "gamepad", false, "none"),
+        new("hacker", "Terminal", "Écran de hacker : code hexadécimal qui défile, invite de commande qui clignote, lueur verte.",
+            "#22C55E", "#14532D", "#7F1D1D", "code", "terminal", "terminal", false, "none"),
+        new("arena", "Néon Arena", "Stade futuriste : sol en grille néon, projecteurs, traînées de vitesse cyan et magenta.",
+            "#22D3EE", "#DB2777", "#0E7490", "streaks", "none", "bolt", false, "arena"),
+        new("retro", "Horizon Rétro", "Ambiance années 80 : soleil rayé au couchant, grille qui file vers l'horizon, étoiles.",
+            "#F472B6", "#7C3AED", "#F97316", "stars", "none", "sunset", false, "retrowave"),
     };
 
     public static ThemeInfo Get(string? key) => All.FirstOrDefault(t => t.Key == key) ?? Classic;

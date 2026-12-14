@@ -12,7 +12,7 @@ namespace BureautiqueApp;
 /// <summary>Page « Thèmes » + application des décorations (neige, guirlande, accessoire, décor…).</summary>
 public partial class MainWindow
 {
-    private readonly List<(AdornerLayer Layer, Adorner Adorner)> _snowCaps = new();
+    private readonly List<(AdornerLayer Layer, Adorner Adorner)> _snowCaps = new();   // neige ou coutures
     private readonly HashSet<UIElement> _snowCapped = new();
     private readonly Dictionary<string, Border> _themeTiles = new();
     private bool _loadingThemes;
@@ -47,7 +47,7 @@ public partial class MainWindow
         {
             preview.Children.Add(new Image
             {
-                Source = ThemeArt.Scene(theme.Scene == "snowmountain"), Stretch = Stretch.UniformToFill,
+                Source = ThemeArt.Scene(theme.Scene), Stretch = Stretch.UniformToFill,
                 VerticalAlignment = VerticalAlignment.Bottom
             });
         }
@@ -205,7 +205,7 @@ public partial class MainWindow
         PlaceTitleBadge();
 
         // Décor de montagne.
-        ThemeSceneImage.Source = theme.Scene == "none" ? null : ThemeArt.Scene(theme.Scene == "snowmountain");
+        ThemeSceneImage.Source = theme.Scene == "none" ? null : ThemeArt.Scene(theme.Scene);
         UpdateBackgroundLayers();
 
         // Lueurs de couleur dans les coins.
@@ -221,7 +221,7 @@ public partial class MainWindow
         ThemeGarland.Configure(theme.Garland, a.ThemeAnimations);
 
         ClearSnowCaps();
-        if (theme.SnowCaps) Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(AddSnowCaps));
+        if (HasCardDecor(theme)) Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(AddSnowCaps));
     }
 
     private static RadialGradientBrush CornerGlow(string hex, Point center)
@@ -266,34 +266,42 @@ public partial class MainWindow
         _snowCapped.Clear();
     }
 
-    /// <summary>Ajoute la neige aux éléments visibles (rappelé à chaque changement de page).</summary>
+    /// <summary>Le thème décore-t-il les cartes (neige posée, coutures…) ?</summary>
+    private static bool HasCardDecor(ThemeInfo theme) => theme.SnowCaps || theme.CardDecor != "none";
+
+    /// <summary>
+    /// Décor des cartes et titres visibles (rappelé à chaque changement de page) :
+    /// neige posée dessus (thèmes d'hiver) ou coutures autour (Atelier).
+    /// </summary>
     private void AddSnowCaps()
     {
-        if (!ThemeManager.CurrentTheme(_app.Config.Appearance).SnowCaps) return;
+        var theme = ThemeManager.CurrentTheme(_app.Config.Appearance);
+        if (!HasCardDecor(theme)) return;
         var card = (Style)FindResource("Card");
         var pageTitle = (Style)FindResource("PageTitle");
 
-        var targets = new List<UIElement> { AppNameText };
-        Collect(RootBorder, targets, card, pageTitle);
+        var targets = new List<UIElement>();
+        if (theme.SnowCaps) targets.Add(AppNameText);
+        Collect(RootBorder, targets, card, theme.SnowCaps ? pageTitle : null);
         foreach (var element in targets)
         {
             if (_snowCapped.Contains(element) || !element.IsVisible) continue;
             var layer = AdornerLayer.GetAdornerLayer(element);
             if (layer == null) continue;
-            var adorner = new SnowCapAdorner(element);
+            Adorner adorner = theme.SnowCaps ? new SnowCapAdorner(element) : new StitchAdorner(element);
             layer.Add(adorner);
             _snowCaps.Add((layer, adorner));
             _snowCapped.Add(element);
         }
     }
 
-    private static void Collect(DependencyObject parent, List<UIElement> found, Style card, Style pageTitle)
+    private static void Collect(DependencyObject parent, List<UIElement> found, Style card, Style? pageTitle)
     {
         foreach (var child in LogicalTreeHelper.GetChildren(parent))
         {
             if (child is not DependencyObject d) continue;
             if (d is Border b && b.Style == card) found.Add(b);
-            else if (d is TextBlock t && t.Style == pageTitle) found.Add(t);
+            else if (pageTitle != null && d is TextBlock t && t.Style == pageTitle) found.Add(t);
             Collect(d, found, card, pageTitle);
         }
     }

@@ -21,7 +21,8 @@ public partial class MainWindow
         _bgFrames?.Dispose();
         _bgFrames = null;
 
-        if (a.BackgroundPath.Length > 0 && File.Exists(a.BackgroundPath))
+        // Mode Performance : pas d'image de fond (le réglage est gardé pour plus tard).
+        if (!ThemeManager.Lightweight && a.BackgroundPath.Length > 0 && File.Exists(a.BackgroundPath))
             _bgFrames = GifFrames.Load(a.BackgroundPath, 1920);
 
         if (_bgFrames == null)

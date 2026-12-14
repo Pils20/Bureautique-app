@@ -21,6 +21,7 @@ public sealed class GarlandLayer : FrameworkElement
     private Size _staticSize;
     private readonly List<(Point Pos, Color Color, int Group)> _bulbs = new();
     private Point _spiderAnchor;
+    private Point _cursor;
 
     /// <summary>Espace laissé libre à droite pour les boutons réduire / fermer.</summary>
     public double RightMargin { get; set; } = 120;
@@ -49,7 +50,7 @@ public sealed class GarlandLayer : FrameworkElement
 
     private void UpdateTimer()
     {
-        bool blinking = _animate && IsVisible && IsLoaded && _kind is "christmas" or "halloween";
+        bool blinking = _animate && IsVisible && IsLoaded && _kind is "christmas" or "halloween" or "terminal";
         if (blinking && !_timer.IsEnabled) _timer.Start();
         else if (!blinking) _timer.Stop();
     }
@@ -71,6 +72,10 @@ public sealed class GarlandLayer : FrameworkElement
             bool on = !_animate || (group + _blink) % 3 != 0;
             DrawBulb(dc, pos, color, on);
         }
+
+        // Terminal : curseur qui clignote après l'invite de commande.
+        if (_kind == "terminal" && (!_animate || _blink % 2 == 0))
+            dc.DrawRectangle(ThemeArt.Solid("#4ADE80"), null, new Rect(_cursor.X, _cursor.Y, 8, 14));
 
         // Petite araignée qui se balance (Halloween).
         if (_kind == "halloween")
@@ -184,6 +189,91 @@ public sealed class GarlandLayer : FrameworkElement
         }
     }
 
+    // ----- Thèmes « univers » -----
+
+    /// <summary>Atelier : ruban de feutre cousu qui pend, avec des boutons de couture.</summary>
+    private static void Stitch(DrawingContext dc, double width, Random random)
+    {
+        var swag = Swag(width, 0, 12, 240, out var anchors);
+        var line = Polyline(swag);
+        dc.DrawGeometry(null, Pen("#000000", 16, 0.25), line);
+        dc.DrawGeometry(null, Pen("#B45309", 14), line);
+        dc.DrawGeometry(null, Pen("#D97706", 9), line);
+        var stitches = new Pen(ThemeArt.Solid("#FEF3C7"), 1.6) { DashStyle = new DashStyle(new[] { 2.5, 2.0 }, 0), DashCap = PenLineCap.Flat };
+        stitches.Freeze();
+        dc.DrawGeometry(null, stitches, line);
+        string[] colors = { "#1E3A8A", "#B91C1C", "#15803D", "#7C3AED", "#F5EBC8" };
+        int i = 0;
+        foreach (var (p, _) in Along(swag, 58, 29))
+        {
+            var c = new Point(p.X, p.Y + 1);
+            string color = colors[i++ % colors.Length];
+            dc.DrawEllipse(ThemeArt.Solid("#000000", 0.3), null, new Point(c.X + 1, c.Y + 2), 7, 7);
+            dc.DrawEllipse(ThemeArt.Solid(color), Pen("#000000", 0.8, 0.4), c, 7, 7);
+            foreach (var (dx, dy) in new[] { (-2.0, -2.0), (2.0, -2.0), (-2.0, 2.0), (2.0, 2.0) })
+                dc.DrawEllipse(ThemeArt.Solid("#000000", 0.55), null, new Point(c.X + dx, c.Y + dy), 1, 1);
+            dc.DrawLine(Pen("#FEF3C7", 1), new Point(c.X - 2, c.Y - 2), new Point(c.X + 2, c.Y + 2));
+            dc.DrawLine(Pen("#FEF3C7", 1), new Point(c.X + 2, c.Y - 2), new Point(c.X - 2, c.Y + 2));
+        }
+        // Épingles aux points d'accroche.
+        foreach (var a in anchors)
+        {
+            dc.DrawLine(Pen("#CBD5E1", 1.2), new Point(a.X, a.Y), new Point(a.X + 5, a.Y + 12));
+            dc.DrawEllipse(ThemeArt.Solid("#EF4444"), null, new Point(a.X, a.Y + 2), 3.4, 3.4);
+        }
+    }
+
+    /// <summary>ISART : barre de vie en pixels (cœurs + jauge) le long du haut.</summary>
+    private static void PixelBar(DrawingContext dc, double width)
+    {
+        const double s = 3; // taille d'un pixel
+        string[] heart =
+        {
+            ".XX.XX.",
+            "XXXXXXX",
+            "XXXXXXX",
+            ".XXXXX.",
+            "..XXX..",
+            "...X...",
+        };
+        double x = 14;
+        for (int h = 0; h < 3; h++)
+        {
+            for (int row = 0; row < heart.Length; row++)
+                for (int col = 0; col < heart[row].Length; col++)
+                    if (heart[row][col] == 'X')
+                        dc.DrawRectangle(ThemeArt.Solid(h < 2 ? "#F472B6" : "#475569"), null, new Rect(x + col * s, 10 + row * s, s, s));
+            x += 26;
+        }
+        // Jauge segmentée.
+        double gx = x + 10, gw = Math.Min(260, width - gx - 20);
+        if (gw > 60)
+        {
+            dc.DrawRectangle(ThemeArt.Solid("#0F172A", 0.8), Pen("#22D3EE", 1.5), new Rect(gx, 12, gw, 14));
+            int segments = (int)(gw / 12);
+            for (int k = 0; k < segments * 0.7; k++)
+                dc.DrawRectangle(ThemeArt.Solid(k % 2 == 0 ? "#22D3EE" : "#67E8F9"), null, new Rect(gx + 3 + k * 12, 15, 9, 8));
+        }
+        // Ligne de pixels sur toute la largeur.
+        string[] colors = { "#22D3EE", "#A78BFA", "#F472B6", "#FACC15" };
+        for (double px = 0, k = 0; px < width; px += 8, k++)
+            dc.DrawRectangle(ThemeArt.Solid(colors[(int)k % colors.Length], 0.55), null, new Rect(px, 0, 6, 4));
+    }
+
+    /// <summary>Terminal : invite de commande en haut de la fenêtre (le curseur clignote).</summary>
+    private void TerminalBar(DrawingContext dc, double width)
+    {
+        dc.DrawRectangle(ThemeArt.Solid("#020803", 0.75), null, new Rect(0, 0, width, 30));
+        dc.DrawLine(Pen("#22C55E", 1, 0.6), new Point(0, 30), new Point(width, 30));
+        var text = new FormattedText("root@blopb:~$ ./launcher --mode=focus", System.Globalization.CultureInfo.InvariantCulture,
+            FlowDirection.LeftToRight, new Typeface("Cascadia Mono, Consolas"), 13, ThemeArt.Solid("#4ADE80"), VisualTreeHelper.GetDpi(this).PixelsPerDip);
+        dc.DrawText(text, new Point(14, 7));
+        _cursor = new Point(14 + text.WidthIncludingTrailingWhitespace + 6, 8);
+        var status = new FormattedText("[ OK ] connexion chiffrée", System.Globalization.CultureInfo.InvariantCulture,
+            FlowDirection.LeftToRight, new Typeface("Cascadia Mono, Consolas"), 11, ThemeArt.Solid("#86EFAC", 0.7), VisualTreeHelper.GetDpi(this).PixelsPerDip);
+        if (width - status.Width - 16 > _cursor.X + 40) dc.DrawText(status, new Point(width - status.Width - 16, 9));
+    }
+
     private DrawingGroup BuildStatic(double width, double fullWidth)
     {
         _bulbs.Clear();
@@ -199,6 +289,9 @@ public sealed class GarlandLayer : FrameworkElement
                 case "bunting": Bunting(dc, width); break;
                 case "leaves": Leaves(dc, width, random); break;
                 case "icicles": Icicles(dc, width, random); break;
+                case "stitch": Stitch(dc, width, random); break;
+                case "pixels": PixelBar(dc, width); break;
+                case "terminal": TerminalBar(dc, width); break;
             }
         }
         group.Freeze();
