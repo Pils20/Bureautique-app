@@ -79,9 +79,10 @@ public partial class MainWindow
             var cleaned = new HashSet<string>(me.Cleaned);
             int dirty = HouseArt.Spots.Count(s => !cleaned.Contains(s.Spot));
             int left = spots.Where(s => !cleaned.Contains(s.Spot)).Sum(s => s.Cost);
-            info.Text = dirty == 0
+            string houseInfo = dirty == 0
                 ? $"🪙 {me.Points:N0} points  ·  ✨ Maison toute propre !"
                 : $"🪙 {me.Points:N0} points  ·  Propreté {100 * (HouseArt.Spots.Length - dirty) / HouseArt.Spots.Length} %  ·  encore {dirty} coin{(dirty > 1 ? "s" : "")} à nettoyer ({left:N0} points)";
+            CoinText.Set(info, houseInfo);
             var scene = new HouseScene(this, state, cleaned, spots.ToDictionary(s => s.Spot), me.Points, editable: true) { Reload = Load };
             scene.AddPerson(ClassS.Avatar, ClassS.Name, controlled: true, asleep: false);
             host.Child = HostScene(scene);
@@ -587,7 +588,7 @@ public partial class MainWindow
             if (me == null || shop == null) { points.Text = "Inventaire injoignable : " + ClassNet.LastError; return; }
             var paid = await ClassNet.PurchasesAsync() ?? new Dictionary<string, int>();
             var prices = shop.ToDictionary(i => i.Item, i => i);
-            points.Text = $"🪙 {me.Points:N0} points  ·  {me.Owned.Count} objet{(me.Owned.Count > 1 ? "s" : "")}";
+            CoinText.Set(points, $"🪙 {me.Points:N0} points  ·  {me.Owned.Count} objet{(me.Owned.Count > 1 ? "s" : "")}");
             var state = HouseState.From(me.House);
             if (state.Placed.Count == 0 && ClassS.House.Placed.Count > 0) state = ClassS.House;
             ClassS.House = state;

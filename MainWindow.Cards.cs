@@ -44,7 +44,7 @@ public partial class MainWindow
             if (cards == null) { head.Text = "Collection injoignable (as-tu lancé supabase/class_v4.sql ?) : " + ClassNet.LastError; return; }
             int found = cards.Count(c => c.Value > 0);
             head.Text = $"🃏 Ma collection : {found} / 40";
-            open.Content = $"Ouvrir un booster (🪙 {price})";
+            open.Content = CoinText.Make($"Ouvrir un booster ({CoinText.Coin} {price})");
             classic.Children.Clear();
             gold.Children.Clear();
             for (int i = 1; i <= 20; i++)
@@ -233,7 +233,7 @@ public partial class MainWindow
                 busy = false;
                 if (next < views.Count) { hint.Text = next == 2 ? "Dernière carte : la rare !" : "Clique pour la suivante"; return; }
 
-                hint.Text = $"Ajoutées à ta collection ! Il te reste 🪙 {points:N0} points.";
+                CoinText.Set(hint, $"Ajoutées à ta collection ! Il te reste 🪙 {points:N0} points.");
                 var again = UiButton("Ouvrir un autre booster", null, (_, _) => { Close(); StartBooster(done); }, accent: true);
                 var finish = UiButton("Voir ma collection", null, (_, _) => Close());
                 var center = new Border { Width = W, Child = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Children = { again, finish } } };

@@ -87,6 +87,30 @@ public sealed class MyProfile
     [JsonPropertyName("house")] public JsonElement House { get; set; }
 }
 
+/// <summary>Un perso vu par le dev (toutes classes).</summary>
+public sealed class DevProfile
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    [JsonPropertyName("name")] public string Name { get; set; } = "";
+    [JsonPropertyName("class_code")] public string ClassCode { get; set; } = "";
+    [JsonPropertyName("points")] public int Points { get; set; }
+    [JsonPropertyName("total_seconds")] public int TotalSeconds { get; set; }
+    [JsonPropertyName("today_seconds")] public int TodaySeconds { get; set; }
+    [JsonPropertyName("last_seen")] public DateTime? LastSeen { get; set; }
+    [JsonPropertyName("created_at")] public DateTime CreatedAt { get; set; }
+    [JsonPropertyName("avatar")] public JsonElement Avatar { get; set; }
+    [JsonPropertyName("owned")] public int Owned { get; set; }
+    [JsonPropertyName("devices")] public int Devices { get; set; }
+
+    public bool Online => LastSeen is { } seen && DateTime.UtcNow - seen.ToUniversalTime() < TimeSpan.FromMinutes(3);
+
+    public AvatarData AvatarData()
+    {
+        try { return Avatar.ValueKind == JsonValueKind.Object ? Avatar.Deserialize<AvatarData>() ?? new() : new(); }
+        catch { return new(); }
+    }
+}
+
 /// <summary>Un coin sale de Ma maison (toile d'araignée, meuble cassé…) et ce qu'il coûte à nettoyer.</summary>
 public sealed class HouseSpot
 {
@@ -493,6 +517,40 @@ public static class ClassNet
         s_profileIdChecked = false;
         SaveNeeded?.Invoke();
         return null;
+    }
+
+    // =====================================================================
+    //  Supervision (menu dev) : chaque appel redonne le code dev, vérifié par le serveur
+    // =====================================================================
+
+    public static async Task<List<DevProfile>?> DevProfilesAsync(string code)
+    {
+        var (ok, text) = await CallAsync(HttpMethod.Post, "rpc/dev_profiles", new JsonObject { ["p_code"] = code }.ToJsonString());
+        if (!ok) { LastError = text.Contains("dev_profiles") ? "le script supabase/class_v5.sql n'a pas encore été lancé dans Supabase" : Friendly(text); return null; }
+        if (text.Trim() == "null") { LastError = "code dev refusé"; return null; }
+        try { return JsonSerializer.Deserialize<List<DevProfile>>(text); } catch (Exception ex) { LastError = ex.Message; return null; }
+    }
+
+    public static async Task<string?> DevDeleteAsync(string code, string id)
+    {
+        var (ok, text) = await CallAsync(HttpMethod.Post, "rpc/dev_delete_profile", new JsonObject { ["p_code"] = code, ["p_id"] = id }.ToJsonString());
+        if (!ok) return Friendly(text);
+        return text.Trim() == "true" ? null : "refusé (code dev ou perso introuvable)";
+    }
+
+    public static async Task<(int? Points, string? Error)> DevAddPointsAsync(string code, string id, int delta)
+    {
+        var (ok, text) = await CallAsync(HttpMethod.Post, "rpc/dev_add_points", new JsonObject { ["p_code"] = code, ["p_id"] = id, ["p_delta"] = delta }.ToJsonString());
+        if (!ok) return (null, Friendly(text));
+        return int.TryParse(text.Trim(), out int points) ? (points, null) : (null, "refusé (code dev ou perso introuvable)");
+    }
+
+    public static async Task<string?> DevUpdateAsync(string code, string id, string? name, string? classCode)
+    {
+        var body = new JsonObject { ["p_code"] = code, ["p_id"] = id, ["p_name"] = name, ["p_class"] = classCode };
+        var (ok, text) = await CallAsync(HttpMethod.Post, "rpc/dev_update_profile", body.ToJsonString());
+        if (!ok) return Friendly(text);
+        return text.Trim() == "true" ? null : "refusé (code dev ou perso introuvable)";
     }
 
     /// <summary>Message serveur → phrase lisible.</summary>

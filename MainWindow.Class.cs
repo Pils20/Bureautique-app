@@ -583,7 +583,7 @@ public partial class MainWindow
 
         RadioButton Pill(string text, string group, bool selected, Action pick)
         {
-            var pill = new RadioButton { Style = (Style)FindResource("TabPill"), Content = text, GroupName = group, IsChecked = selected, Margin = new Thickness(0, 0, 6, 6) };
+            var pill = new RadioButton { Style = (Style)FindResource("TabPill"), Content = text.Contains(CoinText.Coin) ? CoinText.Make(text) : text, GroupName = group, IsChecked = selected, Margin = new Thickness(0, 0, 6, 6) };
             pill.Checked += (_, _) => pick();
             return pill;
         }
@@ -639,7 +639,8 @@ public partial class MainWindow
                 rank++;
                 bool me = m.Id == ClassNet.MyId;
                 var row = new DockPanel { Margin = new Thickness(0, 2, 0, 2) };
-                var right = new TextBlock { Text = text, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, FontSize = 15 };
+                var right = new TextBlock { FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, FontSize = 15 };
+                CoinText.Set(right, text);
                 DockPanel.SetDock(right, Dock.Right);
                 row.Children.Add(right);
                 var medal = new TextBlock { Text = rank switch { 1 => "🥇", 2 => "🥈", 3 => "🥉", _ => rank + "." }, Width = 36, FontSize = 16, VerticalAlignment = VerticalAlignment.Center };
@@ -733,7 +734,7 @@ public partial class MainWindow
             me = await ClassNet.GetMeAsync();
             items = await ClassNet.ShopAsync();
             if (me == null || items == null) { points.Text = "Boutique injoignable : " + ClassNet.LastError; return; }
-            points.Text = $"🪙 {me.Points:N0} points";
+            CoinText.Set(points, $"🪙 {me.Points:N0} points");
             if (_shopCategory != "cards" && !items.Any(i => AvatarShop.SlotOf(i.Item) == _shopCategory)) _shopCategory = "hat";
             BuildCats();
             Show();
@@ -762,7 +763,9 @@ public partial class MainWindow
         var stack = new StackPanel { Width = 170 };
         stack.Children.Add(view);
         stack.Children.Add(new TextBlock { Text = item.Name, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 8, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis });
-        stack.Children.Add(UiHint(owned ? (house ? "Possédé (Ma maison)" : worn ? "Porté" : "Possédé") : $"🪙 {item.Price:N0}"));
+        var priceHint = UiHint(owned ? (house ? "Possédé (Ma maison)" : worn ? "Porté" : "Possédé") : $"🪙 {item.Price:N0}");
+        CoinText.Set(priceHint, priceHint.Text);
+        stack.Children.Add(priceHint);
 
         Button action;
         if (!owned)
@@ -969,9 +972,132 @@ public partial class MainWindow
             buttons.Children.Add(UiButton("Verrouiller", null, (_, _) => { _devCode = null; Locked(); }));
             stack.Children.Add(buttons);
             stack.Children.Add(status);
+            stack.Children.Add(new TextBlock { Text = "Supervision de la classe", FontWeight = FontWeights.SemiBold, FontSize = 15, Margin = new Thickness(0, 22, 0, 6) });
+            stack.Children.Add(BuildDevSupervision());
             card.Child = stack;
         }
         if (_devCode == null) Locked(); else Unlocked();
         return card;
+    }
+
+    /// <summary>Tableau du dev : tous les persos de toutes les classes, avec points, temps, PC liés ; renommer, changer de classe,
+    /// donner / retirer des points, supprimer un compte en trop. Chaque action est revérifiée par le serveur avec le code dev.</summary>
+    private FrameworkElement BuildDevSupervision()
+    {
+        var stack = new StackPanel();
+        var filterRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
+        var search = new TextBox { Width = 220, ToolTip = "Filtrer par pseudo ou code de classe" };
+        filterRow.Children.Add(new TextBlock { Text = "Filtrer : ", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) });
+        filterRow.Children.Add(search);
+        var reload = UiButton("Actualiser", null, (_, _) => { });
+        reload.Margin = new Thickness(8, 0, 0, 0);
+        filterRow.Children.Add(reload);
+        stack.Children.Add(filterRow);
+        var summary = UiHint("Chargement…", new Thickness(0, 0, 0, 8));
+        stack.Children.Add(summary);
+        var list = new StackPanel();
+        stack.Children.Add(list);
+        List<DevProfile>? all = null;
+
+        void Show()
+        {
+            list.Children.Clear();
+            if (all == null) return;
+            string f = search.Text.Trim();
+            var shown = all.Where(p => f.Length == 0 || p.Name.Contains(f, StringComparison.OrdinalIgnoreCase) || p.ClassCode.Contains(f, StringComparison.OrdinalIgnoreCase)).ToList();
+            summary.Text = $"{all.Count} perso{(all.Count > 1 ? "s" : "")} · {all.Select(p => p.ClassCode).Distinct().Count()} classe(s) · {all.Count(p => p.Online)} en ligne" +
+                           (shown.Count != all.Count ? $" · {shown.Count} affiché(s)" : "");
+            foreach (var group in shown.GroupBy(p => p.ClassCode))
+            {
+                list.Children.Add(new TextBlock { Text = "Classe " + group.Key, FontWeight = FontWeights.Bold, Margin = new Thickness(0, 10, 0, 4) });
+                foreach (var p in group) list.Children.Add(DevRow(p, Load));
+            }
+        }
+
+        async void Load()
+        {
+            summary.Text = "Chargement…";
+            all = await ClassNet.DevProfilesAsync(_devCode ?? "");
+            if (all == null) { summary.Text = "Impossible : " + ClassNet.LastError; return; }
+            Show();
+        }
+
+        search.TextChanged += (_, _) => Show();
+        reload.Click += (_, _) => Load();
+        Load();
+        return stack;
+    }
+
+    private FrameworkElement DevRow(DevProfile p, Action reload)
+    {
+        var grid = new Grid { Margin = new Thickness(0, 0, 0, 6) };
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.ColumnDefinitions.Add(new ColumnDefinition());
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+        var face = new AvatarView { Width = 34, Height = 58, Data = p.AvatarData(), Time = 1, Margin = new Thickness(0, 0, 10, 0), Asleep = !p.Online };
+        grid.Children.Add(face);
+
+        var info = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        info.Children.Add(new TextBlock { Text = p.Name + (p.Id == ClassNet.MyId ? " (toi)" : ""), FontWeight = FontWeights.SemiBold, FontSize = 14 });
+        string seen = p.Online ? "🟢 en ligne" : p.LastSeen is { } last ? "vu le " + last.ToLocalTime().ToString("dd/MM HH:mm") : "jamais vu";
+        var details = UiHint($"🪙 {p.Points:N0}  ·  aujourd'hui {Hours(p.TodaySeconds)}  ·  total {Hours(p.TotalSeconds)}  ·  {p.Owned} objet(s)  ·  {p.Devices} PC  ·  {seen}  ·  créé le {p.CreatedAt.ToLocalTime():dd/MM}");
+        CoinText.Set(details, details.Text);
+        info.Children.Add(details);
+        Grid.SetColumn(info, 1);
+        grid.Children.Add(info);
+
+        var actions = new WrapPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right, MaxWidth = 430 };
+        var delta = new TextBox { Width = 64, Text = "100", ToolTip = "Points à donner (ou à retirer avec un -)", VerticalContentAlignment = VerticalAlignment.Center };
+        actions.Children.Add(delta);
+        actions.Children.Add(UiButton("± points", null, async (_, _) =>
+        {
+            if (!int.TryParse(delta.Text.Trim(), out int d) || d == 0) { ToastWindow.Notify("Tape un nombre de points (ex. 100 ou -50)."); return; }
+            var (points, error) = await ClassNet.DevAddPointsAsync(_devCode ?? "", p.Id, d);
+            if (error != null) { ToastWindow.Notify("Refusé : " + error); return; }
+            ToastWindow.Notify($"{p.Name} : {points:N0} points");
+            reload();
+        }));
+        actions.Children.Add(UiButton("Renommer / classe", null, (_, _) =>
+        {
+            var name = new TextBox { Text = p.Name, Width = 160, Margin = new Thickness(0, 0, 0, 6) };
+            var cls = new TextBox { Text = p.ClassCode, Width = 160, CharacterCasing = CharacterCasing.Upper, Margin = new Thickness(0, 0, 0, 6) };
+            var save = UiButton("Enregistrer", null, async (_, _) =>
+            {
+                string? newName = name.Text.Trim() == p.Name ? null : name.Text.Trim();
+                string? newClass = cls.Text.Trim() == p.ClassCode ? null : cls.Text.Trim();
+                if (newName == null && newClass == null) { reload(); return; }
+                var error = await ClassNet.DevUpdateAsync(_devCode ?? "", p.Id, newName, newClass);
+                if (error != null) { ToastWindow.Notify("Refusé : " + error); return; }
+                ToastWindow.Notify("Perso modifié.");
+                reload();
+            }, accent: true);
+            var edit = new StackPanel { Margin = new Thickness(0, 6, 0, 0) };
+            edit.Children.Add(new TextBlock { Text = "Pseudo" });
+            edit.Children.Add(name);
+            edit.Children.Add(new TextBlock { Text = "Code de classe" });
+            edit.Children.Add(cls);
+            edit.Children.Add(save);
+            actions.Children.Add(edit);
+        }));
+        bool armed = false;
+        Button? del = null;
+        del = UiButton("Supprimer", null, async (_, _) =>
+        {
+            if (!armed) { armed = true; del!.Content = "Sûr ? Re-clique"; return; }
+            var error = await ClassNet.DevDeleteAsync(_devCode ?? "", p.Id);
+            if (error != null) { ToastWindow.Notify("Refusé : " + error); return; }
+            ToastWindow.Notify($"Perso « {p.Name} » supprimé.");
+            reload();
+        });
+        actions.Children.Add(del);
+        Grid.SetColumn(actions, 2);
+        grid.Children.Add(actions);
+
+        return new Border
+        {
+            Child = grid, Padding = new Thickness(10, 6, 10, 6), CornerRadius = new CornerRadius(10),
+            Background = new SolidColorBrush(Color.FromArgb(0x14, 0xFF, 0xFF, 0xFF)),
+        };
     }
 }
