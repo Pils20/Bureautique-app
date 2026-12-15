@@ -166,6 +166,7 @@ public class AppConfig
 
     /// <summary>PC portable à deux cartes graphiques : la préférence « carte puissante » a déjà été posée une fois.</summary>
     public bool GpuPreferenceSet { get; set; }
+    public bool GpuPreferenceFixed { get; set; }   // ancien forçage NVIDIA annulé (gels sur PC portable)
 
     /// <summary>« Ma classe » : pseudo, code de classe, perso, compte anonyme, applis de travail.</summary>
     public PcTools.ClassSettings Class { get; set; } = new();

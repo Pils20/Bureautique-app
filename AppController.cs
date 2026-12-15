@@ -125,6 +125,8 @@ public sealed class AppController
             ToastWindow.Notify("La mise à jour n'a pas pu être installée : l'ancienne version a été relancée.");
 
         PreferDedicatedGpu();
+        DisplayPower.Changed += OnDisplayPower;
+        DisplayPower.Start();
         SmoothScroll.Install();  // défilement fluide à la molette dans toutes les pages
         WorkTracker.Start();   // temps de travail « Ma classe » (même fenêtre fermée)
         // Fenêtres externes de l'autoclicker laissées ouvertes : elles reviennent au même endroit.
@@ -225,13 +227,16 @@ public sealed class AppController
     }
 
     /// <summary>
-    /// PC portable à deux cartes graphiques (ex. NVIDIA + AMD intégrée) : Windows lance les applis sur la petite carte
-    /// pour économiser la batterie, et le launcher (flou, particules, grand écran) y rame. On lui demande la carte puissante,
-    /// comme dans Paramètres Windows → Système → Écran → Graphiques. Une seule fois, et sans toucher à un choix déjà fait.
+    /// PC portable à deux cartes graphiques (NVIDIA + AMD intégrée) : l'écran est branché sur la carte intégrée.
+    /// Forcer le launcher sur la NVIDIA l'obligeait à recopier chaque image d'une carte à l'autre, et au réveil
+    /// (veille, écran éteint) le pilote NVIDIA pouvait planter et figer Chrome et les autres applis.
+    /// On laisse donc le launcher sur la carte intégrée (largement assez pour une interface), et on annule
+    /// l'ancien réglage « carte puissante » que le launcher avait posé lui-même (jamais un choix fait par Léo).
     /// </summary>
     private void PreferDedicatedGpu()
     {
-        if (Config.GpuPreferenceSet || !GpuVendor.IsHybrid) return;
+        if (Config.GpuPreferenceFixed || !GpuVendor.IsHybrid) return;
+        Config.GpuPreferenceFixed = true;
         Config.GpuPreferenceSet = true;
         ScheduleSave();
         try
@@ -239,11 +244,53 @@ public sealed class AppController
             string? exe = Environment.ProcessPath;
             if (exe == null) return;
             using var key = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\DirectX\UserGpuPreferences");
-            if (key.GetValue(exe) != null) return;
-            key.SetValue(exe, "GpuPreference=2;");
-            ToastWindow.Notify("PC portable : le launcher utilisera ta carte graphique puissante à partir du prochain lancement (plus fluide).");
+            var current = key.GetValue(exe) as string;
+            if (current != null && current != "GpuPreference=2;") return;   // réglage choisi à la main : on n'y touche pas
+            key.SetValue(exe, "GpuPreference=1;");
         }
         catch { }
+    }
+
+    // ----- Écran éteint / veille : plus rien ne se dessine -----
+
+    private readonly List<System.Windows.Window> _sleepHidden = new();
+    private DispatcherTimer? _wakeTimer;
+
+    /// <summary>Écran éteint ou mise en veille : on cache nos fenêtres (rien à dessiner) ; au réveil, on attend
+    /// quelques secondes que le pilote graphique soit prêt avant de les réafficher, sans voler le clavier.</summary>
+    private void OnDisplayPower(bool on)
+    {
+        var app = System.Windows.Application.Current;
+        if (app == null) return;
+        app.Dispatcher.BeginInvoke(new Action(() =>
+        {
+            if (!on)
+            {
+                _wakeTimer?.Stop();
+                foreach (System.Windows.Window w in app.Windows)
+                    if (w.IsVisible && !_sleepHidden.Contains(w)) { _sleepHidden.Add(w); w.Hide(); }
+                return;
+            }
+            _wakeTimer ??= new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
+            _wakeTimer.Tick -= OnWakeTick;
+            _wakeTimer.Tick += OnWakeTick;
+            _wakeTimer.Stop();
+            _wakeTimer.Start();
+        }));
+    }
+
+    private void OnWakeTick(object? sender, EventArgs e)
+    {
+        _wakeTimer?.Stop();
+        if (!DisplayPower.ScreenOn) return;
+        foreach (var w in _sleepHidden.ToList())
+        {
+            bool activated = w.ShowActivated;
+            try { w.ShowActivated = false; } catch (InvalidOperationException) { }
+            try { w.Show(); } catch (InvalidOperationException) { }   // fenêtre fermée entre-temps
+            try { w.ShowActivated = activated; } catch (InvalidOperationException) { }
+        }
+        _sleepHidden.Clear();
     }
 
     /// <summary>
