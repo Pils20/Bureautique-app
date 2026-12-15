@@ -61,6 +61,7 @@ public partial class MainWindow : Window
         ApplyBackground();
         InitThemesPage();
         InitAutoQuality();
+        InitClassSettingsCard();
 
         // Un raccourci peut changer l'affichage ou les couleurs pendant que la fenêtre est ouverte.
         _app.DisplayChanged += LoadModes;
@@ -165,6 +166,7 @@ public partial class MainWindow : Window
         else if (sender == NavOptimize) { ShowPage(OptimizePage); if (OptimizeTabs.Children.Count == 0) InitOptimizePage(); }
         else if (sender == NavNetwork) { ShowPage(NetworkPage); if (NetworkTabs.Children.Count == 0) InitNetworkPage(); }
         else if (sender == NavRemote) { ShowPage(RemotePage); if (RemoteTabs.Children.Count == 0) InitRemotePage(); }
+        else if (sender == NavClass) { ShowPage(ClassPage); if (ClassTabs.Children.Count == 0) InitClassPage(); }
         else if (sender == NavGames) { ShowPage(GamesPage); if (GamesTabs.Children.Count == 0) InitGamesPage(); }
         else if (sender == NavTools) { ShowPage(ToolsPage); if (ToolsTabs.Children.Count == 0) InitToolsPage(); }
     }
@@ -179,7 +181,7 @@ public partial class MainWindow : Window
     {
         if (_deferred.Remove(page, out var build)) build();
         if (page != AimPage && (_aimRunning || _aimCountdown != null)) AbortAim(); // on quitte une partie en cours
-        foreach (var p in new FrameworkElement[] { HomePage, MonitoringPage, LocalAiPage, DeadlinesPage, LiveNaturePage, ImageGenPage, WidgetsPage, DisplayPage, ColorsPage, CrosshairPage, OverlayPage, WifiPage, AimPage, SleepPage, BonusPage, ThemesPage, SettingsPage, ModesPage, PrivatePage, AutoClickPage, OptimizePage, NetworkPage, RemotePage, GamesPage, ToolsPage })
+        foreach (var p in new FrameworkElement[] { HomePage, MonitoringPage, LocalAiPage, DeadlinesPage, LiveNaturePage, ImageGenPage, WidgetsPage, DisplayPage, ColorsPage, CrosshairPage, OverlayPage, WifiPage, AimPage, SleepPage, BonusPage, ThemesPage, SettingsPage, ModesPage, PrivatePage, AutoClickPage, OptimizePage, NetworkPage, RemotePage, ClassPage, GamesPage, ToolsPage })
             p.Visibility = p == page ? Visibility.Visible : Visibility.Collapsed;
         UpdateHomeTimer();
         UpdateWifiPage(page == WifiPage);

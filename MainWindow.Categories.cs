@@ -30,6 +30,7 @@ public partial class MainWindow
         new("Remote", "Accès à distance", NavRemote, RemotePage),
         new("Sleep", "Veille", NavSleep, SleepPage),
         new("Deadlines", "Rendus ISART", NavDeadlines, DeadlinesPage),
+        new("Class", "Ma classe", NavClass, ClassPage),
         new("LocalAi", "IA locale", NavLocalAi, LocalAiPage),
         new("ImageGen", "IA Image Gen", NavImageGen, ImageGenPage),
         new("LiveNature", "Live Nature (webcams)", NavLiveNature, LiveNaturePage),

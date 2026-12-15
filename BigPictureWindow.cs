@@ -746,7 +746,7 @@ public sealed class BigPictureWindow : Window
         ("Personnalisation", new[] { ("NavWidgets", "\uEB9F", "Widgets"), ("NavThemes", "\uE790", "Thèmes") }),
         ("Système & réseau", new[] { ("NavMonitoring", "\uE7F4", "Monitoring"), ("NavWifi", "\uE701", "Wi-Fi"), ("NavNetwork", "\uE968", "Réseau"), ("NavRemote", "\uE8AF", "Accès à distance"), ("NavSleep", "\uE708", "Veille") }),
         ("Outils PC", new[] { ("NavOptimize", "\uE9F5", "Optimisation PC"), ("NavTools", "\uE90F", "Outils") }),
-        ("École", new[] { ("NavDeadlines", "\uE787", "Rendus ISART") }),
+        ("École", new[] { ("NavDeadlines", "\uE787", "Rendus ISART"), ("NavClass", "\uE716", "Ma classe") }),
         ("IA", new[] { ("NavLocalAi", "\uE99A", "IA locale"), ("NavImageGen", "\uEB9F", "IA Image Gen") }),
         ("Détente", new[] { ("NavLiveNature", "\uE909", "Live Nature"), ("NavBonus", "\uE899", "Bonus") }),
         ("Private, Free et réglages", new[] { ("NavPrivate", "\uE72E", "Private Client"), ("NavAutoClick", "\uE962", "Autoclicker"), ("NavSettings", "\uE713", "Paramètres") }),

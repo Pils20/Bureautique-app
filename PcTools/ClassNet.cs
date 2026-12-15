@@ -1,0 +1,242 @@
+using System;
+using System.Collections.Generic;
+using System.Net.Http;
+using System.Net.Http.Headers;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace BureautiqueApp.PcTools;
+
+/// <summary>Réglages « Ma classe » enregistrés avec la config (le compte est anonyme : aucun e-mail, aucun mot de passe).</summary>
+public sealed class ClassSettings
+{
+    public bool SetupDone { get; set; }
+    public bool SetupDismissed { get; set; }            // « Plus tard » au premier lancement
+    public string ClassCode { get; set; } = "";
+    public string Name { get; set; } = "";
+    public AvatarData Avatar { get; set; } = new();
+    public bool Discreet { get; set; }
+    public bool AutoWork { get; set; } = true;          // compter tout seul quand une appli de travail est au premier plan
+    public List<string> WorkApps { get; set; } = new(WorkTracker.DefaultApps);
+    public string UserId { get; set; } = "";
+    public string RefreshToken { get; set; } = "";       // jeton de session du compte anonyme (propre à ce PC)
+}
+
+/// <summary>Un membre de la classe, tel que le serveur le renvoie (statut masqué si « mode discret »).</summary>
+public sealed class ClassMember
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    [JsonPropertyName("name")] public string Name { get; set; } = "";
+    [JsonPropertyName("avatar")] public JsonElement Avatar { get; set; }
+    [JsonPropertyName("stats")] public JsonElement Stats { get; set; }
+    [JsonPropertyName("points")] public int Points { get; set; }
+    [JsonPropertyName("total_seconds")] public int TotalSeconds { get; set; }
+    [JsonPropertyName("today_seconds")] public int TodaySeconds { get; set; }
+    [JsonPropertyName("week_seconds")] public int WeekSeconds { get; set; }
+    [JsonPropertyName("created_at")] public DateTime CreatedAt { get; set; }
+    [JsonPropertyName("discreet")] public bool Discreet { get; set; }
+    [JsonPropertyName("last_seen")] public DateTime? LastSeen { get; set; }
+    [JsonPropertyName("online_since")] public DateTime? OnlineSince { get; set; }
+    [JsonPropertyName("working")] public bool? Working { get; set; }
+
+    /// <summary>En ligne = un signe de vie depuis moins de 3 minutes.</summary>
+    public bool Online => LastSeen is { } seen && DateTime.UtcNow - seen.ToUniversalTime() < TimeSpan.FromMinutes(3);
+
+    public AvatarData AvatarData()
+    {
+        try { return Avatar.ValueKind == JsonValueKind.Object ? Avatar.Deserialize<AvatarData>() ?? new() : new(); }
+        catch { return new(); }
+    }
+}
+
+public sealed class ShopItem
+{
+    [JsonPropertyName("item")] public string Item { get; set; } = "";
+    [JsonPropertyName("name")] public string Name { get; set; } = "";
+    [JsonPropertyName("slot")] public string Slot { get; set; } = "";
+    [JsonPropertyName("price")] public int Price { get; set; }
+}
+
+/// <summary>Mon profil côté serveur (points et objets achetés : le serveur seul les change).</summary>
+public sealed class MyProfile
+{
+    [JsonPropertyName("points")] public int Points { get; set; }
+    [JsonPropertyName("total_seconds")] public int TotalSeconds { get; set; }
+    [JsonPropertyName("owned")] public List<string> Owned { get; set; } = new();
+}
+
+/// <summary>
+/// Échanges avec le serveur commun (le projet Supabase du classement) pour « Ma classe ».
+/// Chaque launcher a un compte anonyme : il ne peut modifier que son propre profil ;
+/// le temps de travail et les points ne sont ajoutés que par le serveur.
+/// </summary>
+public static class ClassNet
+{
+    public static ClassSettings Settings { get; set; } = new();
+
+    /// <summary>Le jeton de session a changé : la config doit être enregistrée.</summary>
+    public static event Action? SaveNeeded;
+
+    private static readonly HttpClient s_http = new() { Timeout = TimeSpan.FromSeconds(10) };
+    private static readonly SemaphoreSlim s_auth = new(1, 1);
+    private static string? s_access;
+    private static DateTime s_accessUntil;
+
+    public static bool Ready => Leaderboard.IsConfigured && Settings.SetupDone;
+    public static string LastError { get; private set; } = "";
+
+    // =====================================================================
+    //  Session (compte anonyme)
+    // =====================================================================
+
+    private static async Task<bool> EnsureSessionAsync()
+    {
+        if (s_access != null && DateTime.UtcNow < s_accessUntil) return true;
+        await s_auth.WaitAsync();
+        try
+        {
+            if (s_access != null && DateTime.UtcNow < s_accessUntil) return true;
+            JsonNode? session = null;
+            if (Settings.RefreshToken.Length > 0)
+            {
+                session = await AuthAsync("token?grant_type=refresh_token", new JsonObject { ["refresh_token"] = Settings.RefreshToken });
+                // Pas de réseau : on réessaiera plus tard (surtout ne pas recréer un compte, on perdrait ses points).
+                if (session == null && !s_rejected) return false;
+            }
+            if (session == null)
+                session = await AuthAsync("signup", new JsonObject());   // tout premier lancement : compte anonyme
+            if (session == null) return false;
+
+            s_access = session["access_token"]?.GetValue<string>();
+            int expires = session["expires_in"]?.GetValue<int>() ?? 3600;
+            s_accessUntil = DateTime.UtcNow.AddSeconds(Math.Max(60, expires - 120));
+            Settings.RefreshToken = session["refresh_token"]?.GetValue<string>() ?? "";
+            Settings.UserId = session["user"]?["id"]?.GetValue<string>() ?? Settings.UserId;
+            SaveNeeded?.Invoke();
+            return s_access != null;
+        }
+        finally { s_auth.Release(); }
+    }
+
+    private static bool s_rejected;   // le serveur a refusé (jeton invalide), ce n'est pas une panne réseau
+
+    private static async Task<JsonNode?> AuthAsync(string path, JsonObject body)
+    {
+        s_rejected = false;
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, Leaderboard.ProjectUrl.TrimEnd('/') + "/auth/v1/" + path);
+            request.Headers.Add("apikey", Leaderboard.PublicKey);
+            request.Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json");
+            using var response = await s_http.SendAsync(request);
+            string text = await response.Content.ReadAsStringAsync();
+            if (!response.IsSuccessStatusCode)
+            {
+                s_rejected = (int)response.StatusCode is 400 or 401 or 403;
+                LastError = text.Contains("anonymous", StringComparison.OrdinalIgnoreCase)
+                    ? "les comptes anonymes ne sont pas activés dans Supabase"
+                    : "connexion refusée (" + (int)response.StatusCode + ")";
+                return null;
+            }
+            return JsonNode.Parse(text);
+        }
+        catch (Exception ex) { LastError = ex is TaskCanceledException ? "pas de réponse du serveur" : ex.Message; return null; }
+    }
+
+    private static async Task<(bool Ok, string Text)> CallAsync(HttpMethod method, string pathAndQuery, string? json = null, string? prefer = null)
+    {
+        if (!Leaderboard.IsConfigured) return (false, "serveur non configuré");
+        if (!await EnsureSessionAsync()) return (false, LastError);
+        try
+        {
+            using var request = new HttpRequestMessage(method, Leaderboard.ProjectUrl.TrimEnd('/') + "/rest/v1/" + pathAndQuery);
+            request.Headers.Add("apikey", Leaderboard.PublicKey);
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", s_access);
+            if (prefer != null) request.Headers.Add("Prefer", prefer);
+            if (json != null) request.Content = new StringContent(json, Encoding.UTF8, "application/json");
+            using var response = await s_http.SendAsync(request);
+            string text = await response.Content.ReadAsStringAsync();
+            if ((int)response.StatusCode == 401) s_access = null;   // session expirée : on en reprendra une au prochain appel
+            if (response.IsSuccessStatusCode) return (true, text);
+            string message = text;
+            try { message = JsonNode.Parse(text)?["message"]?.GetValue<string>() ?? text; } catch { }
+            LastError = message;
+            return (false, message);
+        }
+        catch (Exception ex)
+        {
+            LastError = ex is TaskCanceledException ? "pas de réponse du serveur" : ex.Message;
+            return (false, LastError);
+        }
+    }
+
+    // =====================================================================
+    //  Profil
+    // =====================================================================
+
+    /// <summary>Crée ou met à jour mon profil (pseudo, classe, perso, records, mode discret). Null si c'est bon.</summary>
+    public static async Task<string?> SaveProfileAsync(JsonObject? stats = null)
+    {
+        var s = Settings;
+        if (!Leaderboard.IsConfigured) return "serveur non configuré";
+        if (!await EnsureSessionAsync()) return LastError;
+        var fields = new JsonObject
+        {
+            ["class_code"] = s.ClassCode, ["name"] = s.Name.Trim(), ["discreet"] = s.Discreet,
+            ["avatar"] = JsonSerializer.SerializeToNode(s.Avatar),
+        };
+        if (stats != null) fields["stats"] = stats;
+
+        var (ok, text) = await CallAsync(HttpMethod.Patch, $"profiles?id=eq.{s.UserId}", fields.ToJsonString(), "return=representation");
+        if (ok && text.Trim() != "[]") return null;
+        if (!ok) return text;
+
+        fields["id"] = s.UserId;   // pas encore de profil : on le crée
+        if (stats == null) fields["stats"] = new JsonObject();
+        var (created, error) = await CallAsync(HttpMethod.Post, "profiles", fields.ToJsonString(), "return=minimal");
+        return created ? null : error;
+    }
+
+    public static async Task<MyProfile?> GetMeAsync()
+    {
+        if (!Ready) return null;
+        var (ok, text) = await CallAsync(HttpMethod.Get, $"profiles?id=eq.{Settings.UserId}&select=points,total_seconds,owned");
+        if (!ok) return null;
+        try { var list = JsonSerializer.Deserialize<List<MyProfile>>(text); return list is { Count: > 0 } ? list[0] : null; }
+        catch { return null; }
+    }
+
+    /// <summary>Signe de vie : en ligne, et 1 minute de travail si working (le serveur vérifie et plafonne).</summary>
+    public static async Task HeartbeatAsync(bool working)
+    {
+        if (!Ready) return;
+        await CallAsync(HttpMethod.Post, "rpc/heartbeat", new JsonObject { ["p_working"] = working }.ToJsonString());
+    }
+
+    public static async Task<List<ClassMember>?> MembersAsync()
+    {
+        if (!Ready) return null;
+        var (ok, text) = await CallAsync(HttpMethod.Get, "class_members?select=*&order=points.desc");
+        if (!ok) return null;
+        try { return JsonSerializer.Deserialize<List<ClassMember>>(text); } catch { return null; }
+    }
+
+    public static async Task<List<ShopItem>?> ShopAsync()
+    {
+        var (ok, text) = await CallAsync(HttpMethod.Get, "shop_items?select=*&order=slot.asc,price.asc");
+        if (!ok) return null;
+        try { return JsonSerializer.Deserialize<List<ShopItem>>(text); } catch { return null; }
+    }
+
+    /// <summary>Achète un objet : renvoie les points restants, ou un message d'erreur.</summary>
+    public static async Task<(int? Points, string? Error)> BuyAsync(string item)
+    {
+        var (ok, text) = await CallAsync(HttpMethod.Post, "rpc/buy_item", new JsonObject { ["p_item"] = item }.ToJsonString());
+        if (!ok) return (null, text.Contains("pas assez") ? "pas assez de points" : text);
+        return int.TryParse(text.Trim(), out int points) ? (points, null) : (null, null);
+    }
+}

@@ -283,6 +283,12 @@
                                     <TextBlock Text="Rendus ISART" VerticalAlignment="Center" />
                                 </StackPanel>
                             </RadioButton>
+                            <RadioButton x:Name="NavClass" Style="{StaticResource NavButton}" Checked="Nav_Checked">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE716;" FontFamily="{StaticResource IconFont}" FontSize="16" Width="28" VerticalAlignment="Center" />
+                                    <TextBlock Text="Ma classe" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </RadioButton>
                             <TextBlock Text="IA" Style="{StaticResource NavHeader}" />
                             <RadioButton x:Name="NavLocalAi" Style="{StaticResource NavButton}" Checked="Nav_Checked">
                                 <StackPanel Orientation="Horizontal">
@@ -561,6 +567,26 @@
                                 <TextBlock FontSize="11" Foreground="{StaticResource SubtleTextBrush}" TextWrapping="Wrap" Margin="2,0,0,0"
                                            Text="Infos lues via Windows et le pilote de ta carte graphique (AMD ou NVIDIA), sans pilote spécial (aucun souci d'anti-triche). La température interne du processeur (AMD ou Intel) n'est pas lisible sans pilote noyau (bloqué par Vanguard / VAC) : on affiche le capteur de la carte mère quand Windows en a un." />
                             </StackPanel>
+                        </ScrollViewer>
+                    </Grid>
+
+                    <!-- ========== PAGE MA CLASSE (onglets construits dans MainWindow.Class.cs) ========== -->
+                    <Grid x:Name="ClassPage" Visibility="Collapsed">
+                        <Grid.RenderTransform>
+                            <TranslateTransform />
+                        </Grid.RenderTransform>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition />
+                        </Grid.RowDefinitions>
+                        <StackPanel>
+                            <TextBlock Text="Ma classe" Style="{StaticResource PageTitle}" />
+                            <TextBlock Text="Ton temps de travail te rapporte des points, ton perso se balade avec ceux de ta classe." Style="{StaticResource PageSubtitle}" />
+                        </StackPanel>
+                        <WrapPanel x:Name="ClassTabs" Grid.Row="1" Margin="0,16,0,8" />
+                        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                            <Border x:Name="ClassContent" Margin="0,4,10,10" />
                         </ScrollViewer>
                     </Grid>
 

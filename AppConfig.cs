@@ -166,6 +166,9 @@ public class AppConfig
 
     /// <summary>PC portable à deux cartes graphiques : la préférence « carte puissante » a déjà été posée une fois.</summary>
     public bool GpuPreferenceSet { get; set; }
+
+    /// <summary>« Ma classe » : pseudo, code de classe, perso, compte anonyme, applis de travail.</summary>
+    public PcTools.ClassSettings Class { get; set; } = new();
     public Dictionary<string, long> PlayTime { get; set; } = new();
 
     // Réglages d'avant un profil de jeu, gardés sur le disque pendant le jeu :

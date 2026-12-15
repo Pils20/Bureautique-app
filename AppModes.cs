@@ -23,7 +23,7 @@ public static class AppModes
 
     private static readonly HashSet<string> BalancedKeys = new(PerformanceKeys)
     {
-        "Home", "Widgets", "Themes", "Sleep", "Optimize", "Tools",
+        "Home", "Widgets", "Themes", "Sleep", "Optimize", "Tools", "Class",
     };
 
     public static bool IsPerformance(string mode) => mode == Performance;

@@ -160,6 +160,7 @@ public partial class MainWindow
         if (error != null) { AimResultDetails.Text += "\n🌐 Classement en ligne : " + error; return; }
         cfg.AimOnlineBest[board] = result.Score;
         _app.ScheduleSave();
+        WorkTracker.ProfileChanged();   // le record apparaîtra dans tes stats « Ma classe »
         int? place = await Leaderboard.RankAsync(AimLeaderboardGame, board, result.Score);
         AimResultDetails.Text += place is { } p ? $"\n🌐 Nouveau record en ligne : {p}{(p == 1 ? "er" : "e")} au classement !" : "\n🌐 Record envoyé au classement en ligne.";
         _lbShown = "";

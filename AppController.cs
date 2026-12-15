@@ -61,6 +61,8 @@ public sealed class AppController
             Config.UiRedesignDone = true;
         }
         ThemeManager.Lightweight = AppModes.IsPerformance(Config.PerfMode);
+        PcTools.ClassNet.Settings = Config.Class;
+        ClassStats.Config = Config;
         AutoClicker.Settings = Config.AutoClick;
         AutoClicker.Refresh();   // pose les crochets seulement si l'autoclicker est activé
         if (Config.ClipboardHistoryOn) PcTools.ClipboardWatcher.Start();
@@ -73,6 +75,7 @@ public sealed class AppController
 
         _saveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
         _saveTimer.Tick += (_, _) => { _saveTimer.Stop(); Config.Save(); };
+        PcTools.ClassNet.SaveNeeded += ScheduleSave;   // jeton de session « Ma classe » renouvelé
 
         _tray = BuildTray();
         InteractiveWidgets.App = this;
@@ -103,6 +106,14 @@ public sealed class AppController
             Config.Save();
         }
 
+        // « Ma classe » : au premier lancement, on crée son perso (ou « Plus tard »).
+        if (PcTools.Leaderboard.IsConfigured && !Config.Class.SetupDone && !Config.Class.SetupDismissed)
+        {
+            var editor = new CharacterEditorWindow(this, identity: true);
+            editor.ShowDialog();
+            if (editor.Saved) WorkTracker.ProfileChanged();
+        }
+
         if (AppConfig.RestoredFromBackup)
             ToastWindow.Notify("Les réglages étaient abîmés : ils ont été restaurés depuis la dernière sauvegarde.");
 
@@ -114,6 +125,7 @@ public sealed class AppController
             ToastWindow.Notify("La mise à jour n'a pas pu être installée : l'ancienne version a été relancée.");
 
         PreferDedicatedGpu();
+        WorkTracker.Start();   // temps de travail « Ma classe » (même fenêtre fermée)
         // Fenêtres externes de l'autoclicker laissées ouvertes : elles reviennent au même endroit.
         if (Config.AutoClick.PanelMouseOpen) ShowAutoClickPanel(mouse: true);
         if (Config.AutoClick.PanelKeysOpen) ShowAutoClickPanel(mouse: false);

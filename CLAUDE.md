@@ -18,6 +18,9 @@ Il est lu au début de chaque session : merci de le suivre.
 - `PcTools/Leaderboard.cs` : URL et clé **publique** Supabase du classement. Ne jamais y mettre une clé secrète
   (`service_role` / `secret`), ni l'afficher, ni la demander.
 - `supabase/leaderboard.sql` : règles de sécurité de la base (lecture pour tous, ajout seulement, scores plafonnés).
+- `supabase/class.sql` et `PcTools/ClassNet.cs` (« Ma classe ») : points et temps de travail ajoutés **uniquement par le serveur**
+  (fonctions `heartbeat` / `buy_item`), visibilité limitée au code de classe, mode discret. Ne jamais donner au launcher
+  le droit d'écrire les points.
 - `PrivateClient.cs` : le mot de passe est stocké en empreinte SHA-256, ne jamais le remettre en clair.
 
 ## Façon de travailler
