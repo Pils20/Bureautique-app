@@ -15,8 +15,10 @@ public sealed class GarlandLayer : FrameworkElement
 {
     private string _kind = "none";
     private bool _animate = true;
-    private int _blink;
-    private readonly DispatcherTimer _timer = new(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(420) };
+    // 30 images/s : les ampoules s'allument et s'éteignent en fondu (avant : tout-ou-rien toutes les 0,42 s, ça saccadait).
+    private readonly DispatcherTimer _timer = new(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(33) };
+    private readonly System.Diagnostics.Stopwatch _clock = System.Diagnostics.Stopwatch.StartNew();
+    private double Seconds => _clock.Elapsed.TotalSeconds;
     private DrawingGroup? _static;
     private Size _staticSize;
     private readonly List<(Point Pos, Color Color, int Group)> _bulbs = new();
@@ -29,11 +31,7 @@ public sealed class GarlandLayer : FrameworkElement
     public GarlandLayer()
     {
         IsHitTestVisible = false;
-        _timer.Tick += (_, _) =>
-        {
-            _blink++;
-            InvalidateVisual();
-        };
+        _timer.Tick += (_, _) => InvalidateVisual();
         IsVisibleChanged += (_, _) => UpdateTimer();
         Unloaded += (_, _) => _timer.Stop();
         Loaded += (_, _) => UpdateTimer();
@@ -67,20 +65,22 @@ public sealed class GarlandLayer : FrameworkElement
         dc.DrawDrawing(_static);
 
         // Ampoules (allumées / tamisées en alternance).
+        double t = Seconds;
         foreach (var (pos, color, group) in _bulbs)
         {
-            bool on = !_animate || (group + _blink) % 3 != 0;
-            DrawBulb(dc, pos, color, on);
+            // Chaque groupe d'ampoules a sa propre vague de lumière (décalée d'un tiers de tour).
+            double light = _animate ? 0.5 + 0.5 * Math.Sin(t * 2.4 - group * 2.094) : 1;
+            DrawBulb(dc, pos, color, 0.3 + 0.7 * light);
         }
 
-        // Terminal : curseur qui clignote après l'invite de commande.
-        if (_kind == "terminal" && (!_animate || _blink % 2 == 0))
+        // Terminal : curseur qui clignote après l'invite de commande (un vrai curseur clignote en tout-ou-rien).
+        if (_kind == "terminal" && (!_animate || (int)(t * 2.4) % 2 == 0))
             dc.DrawRectangle(ThemeArt.Solid("#4ADE80"), null, new Rect(_cursor.X, _cursor.Y, 8, 14));
 
         // Petite araignée qui se balance (Halloween).
         if (_kind == "halloween")
         {
-            double len = 46 + Math.Sin(_blink * 0.5) * 6;
+            double len = 46 + Math.Sin(t * 1.2) * 6;   // se balance en douceur
             var body = new Point(_spiderAnchor.X, _spiderAnchor.Y + len);
             dc.DrawLine(Pen("#FFFFFF", 0.6, 0.5), _spiderAnchor, body);
             var legs = Pen("#0A0A0A", 1.2);
@@ -107,9 +107,10 @@ public sealed class GarlandLayer : FrameworkElement
 
     private static readonly Dictionary<Color, Brush> GlowCache = new();
 
-    private static void DrawBulb(DrawingContext dc, Point p, Color color, bool on)
+    private static void DrawBulb(DrawingContext dc, Point p, Color color, double light)
     {
-        if (on)
+        bool on = light > 0.55;
+        if (light > 0.35)
         {
             if (!GlowCache.TryGetValue(color, out var glow))
             {
@@ -119,11 +120,14 @@ public sealed class GarlandLayer : FrameworkElement
                 g.Freeze();
                 GlowCache[color] = glow = g;
             }
+            dc.PushOpacity(Math.Clamp((light - 0.35) / 0.65, 0, 1));
             dc.DrawEllipse(glow, null, new Point(p.X, p.Y + 4), 14, 14);
+            dc.Pop();
         }
         // culot + ampoule en goutte
         dc.DrawRectangle(ThemeArt.Solid("#3F3F46"), null, new Rect(p.X - 2.2, p.Y - 3, 4.4, 4));
-        var bulb = new SolidColorBrush(on ? color : Color.FromRgb((byte)(color.R * 0.45), (byte)(color.G * 0.45), (byte)(color.B * 0.45)));
+        double k = 0.45 + 0.55 * light;
+        var bulb = new SolidColorBrush(Color.FromRgb((byte)(color.R * k), (byte)(color.G * k), (byte)(color.B * k)));
         bulb.Freeze();
         dc.DrawEllipse(bulb, null, new Point(p.X, p.Y + 5), 3.6, 5.2);
         if (on) dc.DrawEllipse(ThemeArt.Solid("#FFFFFF", 0.7), null, new Point(p.X - 1.1, p.Y + 3.4), 1, 1.6);

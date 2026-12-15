@@ -40,6 +40,7 @@ public partial class MainWindow
         UpdateHomeShortcuts();
         UpdateHomeMode();
         ShowChangelog();
+        InitBigPictureCards();
     }
 
     /// <summary>Après une mise à jour : carte « Nouveautés » en haut de l'accueil (fermée pour de bon avec « OK »).</summary>

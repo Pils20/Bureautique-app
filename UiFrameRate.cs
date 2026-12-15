@@ -1,3 +1,5 @@
+using System;
+
 namespace BureautiqueApp;
 
 /// <summary>
@@ -17,5 +19,8 @@ public static class UiFrameRate
     public static bool AlwaysSmooth { get; set; } = true;
 
     /// <summary>Temps minimal entre deux images pour les animations décoratives (particules des thèmes).</summary>
-    public static double MinInterval => Active || AlwaysSmooth ? 0 : 1 / 30.0;
+    public static double MinInterval => Math.Max(DecorCap, Active || AlwaysSmooth ? 0 : 1 / 30.0);
+
+    /// <summary>Plafond imposé par l'allègement automatique (0 = aucun, 1/60, 1/30) : PC qui n'arrive pas à suivre.</summary>
+    public static double DecorCap { get; set; }
 }

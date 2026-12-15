@@ -19,6 +19,22 @@ public sealed class AutoClickSettings
     public bool MouseDouble { get; set; }
     public int MouseLimit { get; set; }                   // 0 = illimité
 
+    // Où cliquer : là où est la souris, ou sur des points fixes placés à l'écran (cliqués l'un après l'autre).
+    public string MouseTarget { get; set; } = "cursor";   // cursor | points
+    public List<ClickPoint> MousePoints { get; set; } = new();
+    public int ClicksPerPoint { get; set; } = 1;          // clics sur un point avant de passer au suivant
+    public bool ReturnCursor { get; set; } = true;        // remettre la souris où elle était après chaque clic
+
+    // Fenêtres « externes » (à poser sur un 2e écran) : ouvertes ou non, position, toujours devant.
+    public bool PanelMouseOpen { get; set; }
+    public bool PanelKeysOpen { get; set; }
+    public double? PanelMouseX { get; set; }
+    public double? PanelMouseY { get; set; }
+    public double? PanelKeysX { get; set; }
+    public double? PanelKeysY { get; set; }
+    public bool PanelMouseTopmost { get; set; } = true;
+    public bool PanelKeysTopmost { get; set; } = true;
+
     // ----- Clavier -----
     public bool KeyOn { get; set; }
     public int KeyVk { get; set; } = 0x45;                // touche répétée (E)
@@ -27,6 +43,13 @@ public sealed class AutoClickSettings
     public double KeyRate { get; set; } = 10;             // appuis par seconde
     public int KeyJitter { get; set; } = 10;
     public int KeyLimit { get; set; }
+}
+
+/// <summary>Un endroit de l'écran où cliquer (coordonnées écran de Windows).</summary>
+public sealed class ClickPoint
+{
+    public int X { get; set; }
+    public int Y { get; set; }
 }
 
 /// <summary>
@@ -44,6 +67,14 @@ public static class AutoClicker
 
     public static readonly Repeater Mouse = new(FireMouse, () => Settings.MouseCps, () => Settings.MouseJitter, () => Settings.MouseLimit);
     public static readonly Repeater Keys = new(FireKey, () => Settings.KeyRate, () => Settings.KeyJitter, () => Settings.KeyLimit);
+
+    /// <summary>Vrai pendant le placement des points : les déclencheurs sont ignorés (on clique pour déplacer les ronds).</summary>
+    public static volatile bool Paused;
+
+    /// <summary>Un réglage a été changé (paramètre : qui l'a changé) : la page du launcher et les fenêtres externes se mettent à jour.</summary>
+    public static event Action<object>? Edited;
+
+    public static void NotifyEdited(object source) => Edited?.Invoke(source);
 
     /// <summary>Levé (sur le fil des crochets) quand un répéteur démarre ou s'arrête.</summary>
     public static event Action? StateChanged;
@@ -107,9 +138,33 @@ public static class AutoClicker
     //  Envoi des clics / touches
     // =====================================================================
 
+    private static int _pointIndex, _pointClicks;
+
     private static void FireMouse()
     {
         var s = Settings;
+        // Mode « points fixes » : on va sur le point, on clique, puis (option) on remet la souris où elle était.
+        var points = s.MousePoints;   // la liste est remplacée (jamais modifiée) quand on édite les points
+        if (s.MouseTarget == "points" && points.Count > 0)
+        {
+            if (_pointIndex >= points.Count) { _pointIndex = 0; _pointClicks = 0; }
+            var target = points[_pointIndex];
+            GetCursorPos(out var before);
+            SetCursorPos(target.X, target.Y);
+            Thread.Sleep(1);   // laisse le temps à la fenêtre visée de « voir » la souris arriver
+            ClickButton(s);
+            if (s.ReturnCursor) SetCursorPos(before.X, before.Y);
+            if (++_pointClicks >= Math.Max(1, s.ClicksPerPoint)) { _pointClicks = 0; _pointIndex = (_pointIndex + 1) % points.Count; }
+            return;
+        }
+        ClickButton(s);
+    }
+
+    /// <summary>Repart du premier point au prochain lancement.</summary>
+    public static void ResetPoints() { _pointIndex = 0; _pointClicks = 0; }
+
+    private static void ClickButton(AutoClickSettings s)
+    {
         switch (s.MouseButton)
         {
             case "WheelUp": SendMouse(MOUSEEVENTF_WHEEL, 120); return;
@@ -182,6 +237,7 @@ public static class AutoClicker
         {
             if (_running) return;
             _running = true;
+            if (this == Mouse) ResetPoints();
             Interlocked.Exchange(ref _count, 0);
             new Thread(Loop) { IsBackground = true, Priority = ThreadPriority.AboveNormal, Name = "Autoclick" }.Start();
             StateChanged?.Invoke();
@@ -326,7 +382,7 @@ public static class AutoClicker
             callback(input);
             return true;
         }
-        if (repeat) return false;
+        if (repeat || Paused) return false;
 
         var s = Settings;
         if (s.MouseOn && input == s.MouseTrigger) Drive(Mouse, s.MouseMode, down);
@@ -398,6 +454,8 @@ public static class AutoClicker
     [DllImport("user32.dll")] private static extern bool PostThreadMessage(uint threadId, uint msg, IntPtr wParam, IntPtr lParam);
     [DllImport("user32.dll", SetLastError = true)] private static extern uint SendInput(uint nInputs, INPUT[] pInputs, int cbSize);
     [DllImport("user32.dll")] private static extern uint MapVirtualKey(uint uCode, uint uMapType);
+    [DllImport("user32.dll")] private static extern bool GetCursorPos(out POINT point);
+    [DllImport("user32.dll")] private static extern bool SetCursorPos(int x, int y);
     [DllImport("kernel32.dll")] private static extern uint GetCurrentThreadId();
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr GetModuleHandle(string? name);
     [DllImport("winmm.dll")] private static extern uint timeBeginPeriod(uint period);

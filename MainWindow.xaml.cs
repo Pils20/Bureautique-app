@@ -59,6 +59,7 @@ public partial class MainWindow : Window
         InitSleepPage();
         ApplyBackground();
         InitThemesPage();
+        InitAutoQuality();
 
         // Un raccourci peut changer l'affichage ou les couleurs pendant que la fenêtre est ouverte.
         _app.DisplayChanged += LoadModes;
@@ -139,6 +140,7 @@ public partial class MainWindow : Window
     private void Nav_Checked(object sender, RoutedEventArgs e)
     {
         if (!_ready) return;
+        RelayHostedNavigation(sender);
         if (sender == NavHome) { ShowPage(HomePage); Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(PlayHomeIntro)); }
         else if (sender == NavWidgets) ShowPage(WidgetsPage);
         else if (sender == NavAim) ShowPage(AimPage);
@@ -773,7 +775,7 @@ public partial class MainWindow : Window
         {
             HotkeyAction.Resolution, HotkeyAction.Frequency, HotkeyAction.ColorPreset, HotkeyAction.ConfirmDisplay,
             HotkeyAction.ToggleCrosshair, HotkeyAction.ToggleFpsOverlay, HotkeyAction.ToggleWidgets, HotkeyAction.OpenApp,
-            HotkeyAction.Screenshot, HotkeyAction.SaveReplay
+            HotkeyAction.Screenshot, HotkeyAction.SaveReplay, HotkeyAction.BigPicture
         }.Select(a => new ActionItem(a)).ToList();
         BindMonitorBox.ItemsSource = DisplayManager.GetMonitors();
         BindMonitorBox.SelectedIndex = 0;

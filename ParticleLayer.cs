@@ -42,6 +42,26 @@ public sealed class ParticleLayer : FrameworkElement
         { ThemeArt.Solid("#22D3EE"), ThemeArt.Solid("#A78BFA"), ThemeArt.Solid("#F472B6"), ThemeArt.Solid("#FACC15"), ThemeArt.Solid("#4ADE80") };
     private static readonly Brush[] StreakBrushes = { MakeStreak("#22D3EE"), MakeStreak("#F0ABFC"), MakeStreak("#FFFFFF") };
     private static readonly Brush StarBrush = MakeSoft("#FDF2F8");
+
+    // Points lumineux pré-dessinés une fois en petite image : beaucoup moins cher à afficher qu'un dégradé radial
+    // recalculé pour chaque particule à chaque image (c'est ce qui faisait saccader la neige de Noël).
+    private static readonly ImageSource SnowSprite = Sprite(SnowBrush);
+    private static readonly ImageSource EmberSprite = Sprite(EmberBrush);
+    private static readonly ImageSource SunSprite = Sprite(SunBrush);
+    private static readonly ImageSource FireflySprite = Sprite(FireflyBrush);
+    private static readonly ImageSource StarSprite = Sprite(StarBrush);
+
+    private static ImageSource Sprite(Brush soft)
+    {
+        var visual = new DrawingVisual();
+        using (var dc = visual.RenderOpen()) dc.DrawEllipse(soft, null, new Point(32, 32), 32, 32);
+        var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap(64, 64, 96, 96, PixelFormats.Pbgra32);
+        bitmap.Render(visual);
+        bitmap.Freeze();
+        return bitmap;
+    }
+
+    private static Rect Around(double x, double y, double r) => new(x - r, y - r, r * 2, r * 2);
     private static readonly Brush CodeBrush = ThemeArt.Solid("#4ADE80");
     private static readonly Brush CodeAlertBrush = ThemeArt.Solid("#F87171");
     private static readonly string[] CodeWords =
@@ -260,6 +280,9 @@ public sealed class ParticleLayer : FrameworkElement
         else if (!want) Unhook();
     }
 
+    /// <summary>Vrai quand des particules s'animent (sert à l'allègement automatique).</summary>
+    public bool IsAnimating => _hooked;
+
     private void Unhook()
     {
         if (!_hooked) return;
@@ -347,16 +370,11 @@ public sealed class ParticleLayer : FrameworkElement
 
     protected override void OnRender(DrawingContext dc)
     {
+        if (_kind == "snow") { DrawSnow(dc); return; }
         foreach (var p in _particles)
         {
             switch (_kind)
             {
-                case "snow":
-                    dc.PushOpacity(p.Alpha);
-                    dc.DrawEllipse(SnowBrush, null, new Point(p.X, p.Y), p.Size, p.Size);
-                    dc.Pop();
-                    break;
-
                 case "leaves":
                 case "petals":
                 {
@@ -378,7 +396,7 @@ public sealed class ParticleLayer : FrameworkElement
                 {
                     double twinkle = 0.55 + 0.45 * Math.Sin(_time * 3 + p.Phase);
                     dc.PushOpacity(p.Alpha * twinkle);
-                    dc.DrawEllipse(_kind == "bats" ? EmberBrush : SunBrush, null, new Point(p.X, p.Y), p.Size, p.Size);
+                    dc.DrawImage(_kind == "bats" ? EmberSprite : SunSprite, Around(p.X, p.Y, p.Size));
                     dc.Pop();
                     break;
                 }
@@ -407,11 +425,11 @@ public sealed class ParticleLayer : FrameworkElement
 
                 case "pixels":
                 {
-                    // Carré qui clignote un peu, aligné sur une grille de 4 px.
-                    double blink = 0.6 + 0.4 * Math.Sign(Math.Sin(_time * 2.5 + p.Phase));
+                    // Carré qui « respire » doucement. Il monte en continu : avant, il sautait de 4 px en 4 px
+                    // et clignotait en tout-ou-rien, ce qui donnait une impression de saccade.
+                    double blink = 0.7 + 0.3 * Math.Sin(_time * 2.5 + p.Phase);
                     dc.PushOpacity(p.Alpha * blink);
-                    dc.DrawRectangle(PixelBrushes[p.Variant % PixelBrushes.Length], null,
-                        new Rect(p.X, Math.Round(p.Y / 4) * 4, p.Size, p.Size));
+                    dc.DrawRectangle(PixelBrushes[p.Variant % PixelBrushes.Length], null, new Rect(p.X, p.Y, p.Size, p.Size));
                     dc.Pop();
                     break;
                 }
@@ -436,7 +454,7 @@ public sealed class ParticleLayer : FrameworkElement
                 {
                     double twinkle = 0.35 + 0.65 * Math.Abs(Math.Sin(_time * 1.2 + p.Phase));
                     dc.PushOpacity(p.Alpha * twinkle);
-                    dc.DrawEllipse(StarBrush, null, new Point(p.X, p.Y), p.Size * 1.8, p.Size * 1.8);
+                    dc.DrawImage(StarSprite, Around(p.X, p.Y, p.Size * 1.8));
                     dc.Pop();
                     break;
                 }
@@ -446,11 +464,30 @@ public sealed class ParticleLayer : FrameworkElement
                     double glow = Math.Max(0, Math.Sin(_time * 1.6 + p.Phase));
                     if (glow < 0.05) break;
                     dc.PushOpacity(glow);
-                    dc.DrawEllipse(FireflyBrush, null, new Point(p.X, p.Y), p.Size * 2.2, p.Size * 2.2);
+                    dc.DrawImage(FireflySprite, Around(p.X, p.Y, p.Size * 2.2));
                     dc.Pop();
                     break;
                 }
             }
+        }
+    }
+
+    /// <summary>
+    /// Neige : jusqu'à 150 flocons. On les regroupe par niveau de transparence (10 niveaux) pour ne changer
+    /// l'opacité que 10 fois par image au lieu d'une fois par flocon.
+    /// </summary>
+    private void DrawSnow(DrawingContext dc)
+    {
+        for (int level = 1; level <= 10; level++)
+        {
+            bool pushed = false;
+            foreach (var p in _particles)
+            {
+                if (Math.Clamp((int)Math.Round(p.Alpha * 10), 1, 10) != level) continue;
+                if (!pushed) { dc.PushOpacity(level / 10.0); pushed = true; }
+                dc.DrawImage(SnowSprite, Around(p.X, p.Y, p.Size));
+            }
+            if (pushed) dc.Pop();
         }
     }
 }

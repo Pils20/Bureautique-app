@@ -22,7 +22,31 @@ public partial class MainWindow
     private readonly Queue<DateTime> _acTestClicks = new();
     private int _acTestTotal;
 
+    private readonly DispatcherTimer _acRebuild = new() { Interval = TimeSpan.FromMilliseconds(250) };
+
     private void InitAutoClick()
+    {
+        BuildAutoClickCards();
+        // Réglage changé dans une fenêtre externe : on redessine la page (un peu plus tard, pour les curseurs qu'on fait glisser).
+        AutoClicker.Edited += OnAutoClickEdited;
+        _acRebuild.Tick += (_, _) => { _acRebuild.Stop(); BuildAutoClickCards(); };
+        AutoClicker.StateChanged += OnAutoClickState;
+        _acTimer.Tick += (_, _) => UpdateAutoClickStatus();
+        AutoClickPage.IsVisibleChanged += (_, _) =>
+        {
+            if (AutoClickPage.IsVisible) { _acTimer.Start(); UpdateAutoClickStatus(); }
+            else _acTimer.Stop();
+        };
+        UpdateAutoClickStatus();
+    }
+
+    private void OnAutoClickEdited(object source)
+    {
+        if (source == this) return;
+        Dispatcher.BeginInvoke(new Action(() => { _acRebuild.Stop(); _acRebuild.Start(); }));
+    }
+
+    private void BuildAutoClickCards()
     {
         var s = _app.Config.AutoClick;
         AutoClickRoot.Children.Clear();
@@ -38,21 +62,15 @@ public partial class MainWindow
         grid.Children.Add(keys);
         AutoClickRoot.Children.Add(grid);
         AutoClickRoot.Children.Add(BuildTestZone());
-
-        AutoClicker.StateChanged += OnAutoClickState;
-        _acTimer.Tick += (_, _) => UpdateAutoClickStatus();
-        AutoClickPage.IsVisibleChanged += (_, _) =>
-        {
-            if (AutoClickPage.IsVisible) { _acTimer.Start(); UpdateAutoClickStatus(); }
-            else _acTimer.Stop();
-        };
         UpdateAutoClickStatus();
     }
 
     private void CloseAutoClick()
     {
         AutoClicker.StateChanged -= OnAutoClickState;
+        AutoClicker.Edited -= OnAutoClickEdited;
         _acTimer.Stop();
+        _acRebuild.Stop();
     }
 
     private void OnAutoClickState() => Dispatcher.BeginInvoke(new Action(UpdateAutoClickStatus));
@@ -64,12 +82,26 @@ public partial class MainWindow
     private Border BuildMouseCard(AutoClickSettings s)
     {
         var stack = AcHeader("", "Souris", out _acMouseLed, out _acMouseStatus);
+        stack.Children.Add(ExternalButton(mouse: true));
 
         stack.Children.Add(AcSwitch("Activé", s.MouseOn, v => { s.MouseOn = v; AutoClickChanged(); }));
 
         stack.Children.Add(AcLabel("Bouton à cliquer"));
         stack.Children.Add(AcPills("acbtn", new[] { ("Left", "Gauche"), ("Right", "Droit"), ("Middle", "Molette"), ("WheelUp", "Molette ↑"), ("WheelDown", "Molette ↓") },
             s.MouseButton, v => { s.MouseButton = v; _app.ScheduleSave(); }));
+
+        // Où cliquer : sous la souris, ou sur des points fixes placés à l'écran.
+        stack.Children.Add(AcLabel("Où cliquer"));
+        var pointsPanel = BuildPointsPanel(s);
+        stack.Children.Add(AcPills("actarget", new[] { ("cursor", "Là où est la souris"), ("points", "Points fixes sur l'écran") },
+            s.MouseTarget, v =>
+            {
+                s.MouseTarget = v;
+                pointsPanel.Visibility = v == "points" ? Visibility.Visible : Visibility.Collapsed;
+                _app.ScheduleSave();
+            }));
+        pointsPanel.Visibility = s.MouseTarget == "points" ? Visibility.Visible : Visibility.Collapsed;
+        stack.Children.Add(pointsPanel);
 
         stack.Children.Add(AcLabel("Mode"));
         stack.Children.Add(AcPills("acmode", new[] { ("toggle", "Appuyer pour lancer / arrêter"), ("hold", "Rester appuyé") },
@@ -90,6 +122,7 @@ public partial class MainWindow
     private Border BuildKeyCard(AutoClickSettings s)
     {
         var stack = AcHeader("", "Clavier", out _acKeyLed, out _acKeyStatus);
+        stack.Children.Add(ExternalButton(mouse: false));
 
         stack.Children.Add(AcSwitch("Activé", s.KeyOn, v => { s.KeyOn = v; AutoClickChanged(); }));
 
@@ -113,6 +146,43 @@ public partial class MainWindow
         stack.Children.Add(AcSlider("Limite (0 = illimité)", 0, 1000, s.KeyLimit, " appuis", v => s.KeyLimit = (int)v));
 
         return new Border { Style = (Style)FindResource("Card"), Child = stack, VerticalAlignment = VerticalAlignment.Top };
+    }
+
+    /// <summary>
+    /// Réglages du mode « points fixes » : placer les ronds à l'écran, clics par point, souris remise en place.
+    /// </summary>
+    private FrameworkElement BuildPointsPanel(AutoClickSettings s)
+    {
+        var panel = new StackPanel { Margin = new Thickness(0, 4, 0, 0) };
+        var info = new TextBlock { FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8), Foreground = (Brush)FindResource("SubtleTextBrush") };
+        void ShowInfo() => info.Text = s.MousePoints.Count switch
+        {
+            0 => "Aucun point placé : clique sur « Placer les points » et glisse les ronds là où il faut cliquer.",
+            1 => "1 point placé. Les clics se font dessus, ta souris reste libre.",
+            int n => $"{n} points placés, cliqués dans l'ordre (1, 2, 3…) puis on recommence.",
+        };
+        ShowInfo();
+        panel.Children.Add(info);
+
+        var place = UiButton("Placer les points…", "\uE7C9", (_, _) =>
+        {
+            AutoClicker.Mouse.Stop();   // pas de clics pendant qu'on déplace les ronds
+            var editor = new ClickPointsEditor(s.MousePoints);
+            AutoClicker.Paused = true;
+            try { editor.ShowDialog(); }
+            finally { AutoClicker.Paused = false; }
+            s.MousePoints = editor.Points;   // nouvelle liste (le fil des clics n'est jamais gêné)
+            AutoClicker.ResetPoints();
+            _app.ScheduleSave();
+            AutoClicker.NotifyEdited(this);
+            ShowInfo();
+        });
+        place.HorizontalAlignment = HorizontalAlignment.Left;
+        panel.Children.Add(place);
+
+        panel.Children.Add(AcSlider("Clics sur chaque point avant de passer au suivant", 1, 50, Math.Max(1, s.ClicksPerPoint), " clic(s)", v => s.ClicksPerPoint = (int)v));
+        panel.Children.Add(AcSwitch("Remettre la souris à sa place après chaque clic", s.ReturnCursor, v => { s.ReturnCursor = v; _app.ScheduleSave(); }));
+        return panel;
     }
 
     /// <summary>Zone de test : clique (ou fais défiler) dedans pour mesurer la vitesse réelle.</summary>
@@ -188,6 +258,16 @@ public partial class MainWindow
         return stack;
     }
 
+    /// <summary>« Fenêtre externe » : la petite fenêtre à poser sur un 2e écran, utilisable sans le launcher.</summary>
+    private FrameworkElement ExternalButton(bool mouse)
+    {
+        var b = UiButton("Fenêtre externe", "\uE8A7", (_, _) => _app.ShowAutoClickPanel(mouse));
+        b.HorizontalAlignment = HorizontalAlignment.Left;
+        b.Margin = new Thickness(0, 0, 0, 6);
+        b.ToolTip = "Ouvre une petite fenêtre à part (à mettre sur ton 2e écran). Elle reste ouverte même si tu fermes le launcher.";
+        return b;
+    }
+
     private TextBlock AcLabel(string text) => new()
     {
         Text = text, FontSize = 12, Margin = new Thickness(0, 12, 0, 6), Foreground = (Brush)FindResource("SubtleTextBrush"),
@@ -196,7 +276,7 @@ public partial class MainWindow
     private CheckBox AcSwitch(string text, bool value, Action<bool> onChange)
     {
         var box = new CheckBox { Style = (Style)FindResource("Switch"), Content = new TextBlock { Text = text, FontWeight = FontWeights.SemiBold }, IsChecked = value, Margin = new Thickness(0, 4, 0, 0) };
-        box.Click += (_, _) => onChange(box.IsChecked == true);
+        box.Click += (_, _) => { onChange(box.IsChecked == true); AutoClicker.NotifyEdited(this); };
         return box;
     }
 
@@ -211,7 +291,7 @@ public partial class MainWindow
                 Style = (Style)FindResource("TabPill"), Content = text, GroupName = name, IsChecked = value == current,
                 Margin = new Thickness(0, 0, 6, 6), FontSize = 12,
             };
-            pill.Checked += (_, _) => onChange(value);
+            pill.Checked += (_, _) => { onChange(value); AutoClicker.NotifyEdited(this); };
             panel.Children.Add(pill);
         }
         return panel;
@@ -253,7 +333,7 @@ public partial class MainWindow
         var slider = new Slider { Minimum = min, Maximum = max, Value = value, IsSnapToTickEnabled = true, TickFrequency = 1, Margin = new Thickness(0, 6, 0, 0) };
         void Show() => shown.Text = (slider.Value == 0 && text.StartsWith("Limite") ? "illimité" : slider.Value.ToString("0") + unit);
         Show();
-        slider.ValueChanged += (_, _) => { set(slider.Value); Show(); _app.ScheduleSave(); };
+        slider.ValueChanged += (_, _) => { set(slider.Value); Show(); _app.ScheduleSave(); AutoClicker.NotifyEdited(this); };
         var stack = new StackPanel();
         stack.Children.Add(row);
         stack.Children.Add(slider);
@@ -262,6 +342,7 @@ public partial class MainWindow
 
     private void AutoClickChanged()
     {
+        AutoClicker.NotifyEdited(this);
         AutoClicker.Refresh();
         _app.ScheduleSave();
         _app.UpdateBackgroundMode();   // autoclicker actif : pas de mode économie (il doit rester précis)

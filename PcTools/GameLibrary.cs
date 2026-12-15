@@ -20,6 +20,7 @@ public sealed class GameEntry
     public string? Cover { get; init; }            // image en cache sur ton PC (Steam), sinon null
     public string? ProcessName { get; init; }      // nom du processus du jeu (pour le temps de jeu et les profils)
     public long SteamMinutes { get; init; }        // temps de jeu compté par Steam
+    public string? IconPath { get; init; }         // exe du jeu (icône, « ouvrir l'emplacement »), si connu
 }
 
 /// <summary>
@@ -38,10 +39,32 @@ public static class GameLibrary
             games.Add(new GameEntry
             {
                 Id = "custom:" + c.Path, Name = c.Name, Source = "Perso", Launch = c.Path,
-                ProcessName = Path.GetFileNameWithoutExtension(c.Path),
+                ProcessName = Path.GetFileNameWithoutExtension(c.Path), IconPath = c.Path,
             });
         return games.GroupBy(g => g.Id).Select(g => g.First())
                     .OrderBy(g => g.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+    }
+
+    /// <summary>Dossiers à surveiller pour voir arriver un nouveau jeu (manifestes Steam et Epic).</summary>
+    public static List<string> WatchFolders()
+    {
+        var folders = new List<string>();
+        try
+        {
+            string? steam = Registry.CurrentUser.OpenSubKey(@"Software\Valve\Steam")?.GetValue("SteamPath") as string;
+            if (steam != null && Directory.Exists(steam))
+            {
+                steam = steam.Replace('/', '\\');
+                folders.Add(Path.Combine(steam, "steamapps"));
+                string vdf = Path.Combine(steam, @"steamapps\libraryfolders.vdf");
+                if (File.Exists(vdf))
+                    foreach (Match m in Regex.Matches(File.ReadAllText(vdf), "\"path\"\\s+\"([^\"]+)\""))
+                        folders.Add(Path.Combine(m.Groups[1].Value.Replace(@"\\", @"\"), "steamapps"));
+            }
+        }
+        catch { }
+        folders.Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), @"Epic\EpicGamesLauncher\Data\Manifests"));
+        return folders.Where(Directory.Exists).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
     }
 
     public static void Start(GameEntry game)
@@ -79,6 +102,8 @@ public static class GameLibrary
                 string name = Regex.Match(text, "\"name\"\\s+\"([^\"]+)\"").Groups[1].Value;
                 if (id.Length == 0 || name.Length == 0 || id == "228980" || name.Contains("Redistributable") || name.StartsWith("Proton")
                     || name.StartsWith("Steam Linux Runtime") || name.StartsWith("Steamworks")) continue;
+                // Pas encore fini de télécharger (StateFlags sans le bit 4 « installé ») : il arrivera quand ce sera prêt.
+                if (int.TryParse(Regex.Match(text, "\"StateFlags\"\\s+\"(\\d+)\"").Groups[1].Value, out int state) && (state & 4) == 0) continue;
                 yield return new GameEntry
                 {
                     Id = "steam:" + id, Name = name, Source = "Steam", Launch = "steam://rungameid/" + id,
@@ -146,6 +171,8 @@ public static class GameLibrary
                 Id = "epic:" + app, Name = name, Source = "Epic",
                 Launch = $"com.epicgames.launcher://apps/{S("CatalogNamespace")}%3A{S("CatalogItemId")}%3A{app}?action=launch&silent=true",
                 ProcessName = Path.GetFileNameWithoutExtension(S("LaunchExecutable")),
+                IconPath = S("InstallLocation").Length > 0 && S("LaunchExecutable").Length > 0
+                    ? Path.Combine(S("InstallLocation"), S("LaunchExecutable")) : null,
             };
         }
     }
@@ -181,6 +208,7 @@ public static class GameLibrary
             {
                 Id = "riot:" + product, Name = info.Name, Source = "Riot", Launch = client,
                 LaunchArgs = $"--launch-product={product} --launch-patchline=live", ProcessName = info.Process,
+                IconPath = client,
             };
         }
     }

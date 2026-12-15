@@ -155,6 +155,12 @@ public class AppConfig
     // Jeux : profils par jeu, jeux ajoutés à la main, temps de jeu compté par le launcher (secondes par processus)
     public List<PcTools.GameProfile> GameProfiles { get; set; } = new();
     public List<PcTools.CustomGame> CustomGames { get; set; } = new();
+
+    // Mode Big Picture : ouverture au démarrage, éléments ajoutés à la main, catégories choisies, favoris, récents
+    public PcTools.BigPictureSettings BigPicture { get; set; } = new();
+
+    /// <summary>PC portable à deux cartes graphiques : la préférence « carte puissante » a déjà été posée une fois.</summary>
+    public bool GpuPreferenceSet { get; set; }
     public Dictionary<string, long> PlayTime { get; set; } = new();
 
     // Réglages d'avant un profil de jeu, gardés sur le disque pendant le jeu :

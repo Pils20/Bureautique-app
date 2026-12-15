@@ -7,6 +7,9 @@ namespace BureautiqueApp;
 public class AppearanceSettings
 {
     public string Accent { get; set; } = "#E5484D";
+
+    /// <summary>Alléger tout seul les effets (particules, flou) si l'interface rame (portables, petites cartes graphiques).</summary>
+    public bool AutoQuality { get; set; } = true;
     public int Transparency { get; set; } = 30;          // 0 = presque opaque, 100 = très transparent
     public string Backdrop { get; set; } = "acrylic";    // acrylic | mica | none
     public string BackgroundPath { get; set; } = "";     // image ou GIF de fond de l'appli ("" = aucun)
@@ -29,6 +32,12 @@ public static class ThemeManager
     /// Les réglages ne sont pas effacés : ils reviennent en repassant en Équilibré ou Ultra.
     /// </summary>
     public static bool Lightweight { get; set; }
+
+    /// <summary>Allègement automatique (PC qui rame) : pas de flou derrière la fenêtre, quel que soit le réglage.</summary>
+    public static bool ForceNoBlur { get; set; }
+
+    /// <summary>Levé après chaque changement d'apparence (thème, couleur, mode) : le mode Big Picture se met à jour.</summary>
+    public static event Action? Applied;
 
     /// <summary>Le thème réellement affiché (en mode automatique : celui de la période).</summary>
     public static ThemeInfo CurrentTheme(AppearanceSettings a) =>
@@ -61,9 +70,10 @@ public static class ThemeManager
         // Menu de gauche : panneau anthracite un peu plus clair que le fond.
         res["SidebarBrush"] = Frozen(Color.FromArgb((byte)Math.Clamp(alpha / 2 + 70, 0, 255), 0x14, 0x14, 0x17));
 
-        WindowEffects.Backdrop = Lightweight ? 1 : a.Backdrop switch { "mica" => 2, "none" => 1, _ => 3 };
+        WindowEffects.Backdrop = Lightweight || ForceNoBlur ? 1 : a.Backdrop switch { "mica" => 2, "none" => 1, _ => 3 };
         foreach (Window w in Application.Current.Windows)
             if (w is MainWindow || w is ConfirmWindow) WindowEffects.Refresh(w);
+        Applied?.Invoke();
     }
 
     private static SolidColorBrush Frozen(Color c)

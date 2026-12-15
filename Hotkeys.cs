@@ -17,7 +17,8 @@ public enum HotkeyAction
     ConfirmDisplay,  // valide tout de suite un changement d'affichage en attente
     ToggleFpsOverlay,
     Screenshot,      // capture de l'écran principal (Outils → Captures)
-    SaveReplay       // « enregistrer les 30 dernières secondes » (Xbox Game Bar)
+    SaveReplay,      // « enregistrer les 30 dernières secondes » (Xbox Game Bar)
+    BigPicture       // ouvre le mode Big Picture (plein écran, manette)
 }
 
 /// <summary>Un raccourci : une combinaison de touches → une action.</summary>
@@ -87,6 +88,7 @@ public static class HotkeyText
             HotkeyAction.ToggleFpsOverlay => "Overlay FPS on / off",
             HotkeyAction.Screenshot => "Capture d'écran",
             HotkeyAction.SaveReplay => "Clip des 30 dernières secondes",
+            HotkeyAction.BigPicture => "Mode Big Picture",
             _ => b.Action.ToString()
         };
     }
@@ -103,6 +105,7 @@ public static class HotkeyText
         HotkeyAction.OpenApp => "Ouvrir l'appli",
         HotkeyAction.Screenshot => "Capture d'écran",
         HotkeyAction.SaveReplay => "Clip des 30 dernières secondes",
+        HotkeyAction.BigPicture => "Ouvrir le mode Big Picture",
         _ => action.ToString()
     };
 }

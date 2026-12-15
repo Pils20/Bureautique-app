@@ -72,7 +72,7 @@ public partial class MainWindow
     private void OnGameFocusChanged()
     {
         bool game = GameWatch.InGame;
-        ThemeParticles.Visibility = game ? Visibility.Hidden : Visibility.Visible;
+        ThemeParticles.Visibility = game || !ParticlesAllowed ? Visibility.Hidden : Visibility.Visible;
         ThemeGarland.Visibility = game ? Visibility.Hidden : Visibility.Visible;
         if (game) _bgTimer.Stop();
         else if (_bgFrames != null && _bgFrames.Count > 1) _bgTimer.Start();

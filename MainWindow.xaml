@@ -82,7 +82,8 @@
                             </Canvas>
                         </Viewbox>
                         <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
-                            <!-- Nom + accessoire du thème (bonnet de Noël…) posé sur le coin droit -->
+                            <!-- Nom + accessoire du thème (bonnet de Noël…) posé sur le coin droit, puis l'étiquette de version -->
+                            <StackPanel Orientation="Horizontal">
                             <Grid HorizontalAlignment="Left">
                                 <TextBlock x:Name="AppNameText" Text="BlopbLauncher" FontFamily="{StaticResource TitleFont}" FontSize="16" FontWeight="SemiBold" />
                                 <Canvas x:Name="TitleDecor" IsHitTestVisible="False" ClipToBounds="False">
@@ -93,6 +94,13 @@
                                     </Image>
                                 </Canvas>
                             </Grid>
+                            <!-- « V2 » : à droite du nom (assez loin pour ne pas passer sous l'accessoire du thème) -->
+                            <Border CornerRadius="6" Padding="6,1,6,1" Margin="16,0,0,0" VerticalAlignment="Center"
+                                    Background="{DynamicResource AccentSoftBrush}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1"
+                                    ToolTip="BlopbLauncher version 2 : mode Big Picture, autoclicker à points fixes et fenêtres externes, thèmes plus fluides">
+                                <TextBlock Text="V2" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource AccentLightBrush}" />
+                            </Border>
+                            </StackPanel>
                             <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
                                 <Ellipse x:Name="UpToDateLed" Width="8" Height="8" Fill="#22C55E" VerticalAlignment="Center">
                                     <Ellipse.Effect>
@@ -139,6 +147,15 @@
                         <TextBlock x:Name="NavSearchHint" Text="Rechercher une page" FontSize="13" Margin="34,0,0,0"
                                    VerticalAlignment="Center" IsHitTestVisible="False" Foreground="{StaticResource SubtleTextBrush}" />
                     </Grid>
+
+                    <!-- Mode Big Picture : toujours visible, même en mode Performance (accueil masqué) -->
+                    <Button DockPanel.Dock="Top" Margin="14,0,14,10" HorizontalAlignment="Stretch" Style="{StaticResource AccentButton}"
+                            Click="BigPicture_Click" ToolTip="Plein écran façon console, à la manette ou au clavier">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE7FC;" FontFamily="{StaticResource IconFont}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                            <TextBlock Text="Mode Big Picture" />
+                        </StackPanel>
+                    </Button>
 
                     <Button DockPanel.Dock="Bottom" Margin="16,0,16,18" HorizontalAlignment="Stretch"
                             Click="Quit_Click" ToolTip="Ferme vraiment l'appli (les widgets disparaissent)">

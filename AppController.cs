@@ -48,6 +48,8 @@ public sealed class AppController
     private readonly DispatcherTimer _crosshairTimer = new() { Interval = TimeSpan.FromSeconds(1.5) };
     private readonly FpsMonitor _fps = new();
     private FpsOverlay? _fpsOverlay;
+    private BigPictureWindow? _bigPicture;
+    private AutoClickPanel? _panelMouse, _panelKeys;
 
     public AppController(bool startHidden)
     {
@@ -111,7 +113,15 @@ public sealed class AppController
         else if (args.Contains("--update-failed", StringComparer.OrdinalIgnoreCase))
             ToastWindow.Notify("La mise à jour n'a pas pu être installée : l'ancienne version a été relancée.");
 
-        if (!startHidden) ShowMainWindow();
+        PreferDedicatedGpu();
+        // Fenêtres externes de l'autoclicker laissées ouvertes : elles reviennent au même endroit.
+        if (Config.AutoClick.PanelMouseOpen) ShowAutoClickPanel(mouse: true);
+        if (Config.AutoClick.PanelKeysOpen) ShowAutoClickPanel(mouse: false);
+
+        // Mode Big Picture : demandé explicitement (--bigpicture), ou au démarrage du PC si l'option est cochée.
+        bool bigPicture = args.Contains("--bigpicture", StringComparer.OrdinalIgnoreCase) || (startHidden && Config.BigPicture.OpenAtStartup);
+        if (bigPicture) ShowBigPicture();
+        else if (!startHidden) ShowMainWindow();
         else UpdateBackgroundMode();
 
         CheckUpdatesSoon();
@@ -158,6 +168,7 @@ public sealed class AppController
 
     public void ShowMainWindow()
     {
+        _bigPicture?.ReleaseHostedPage();   // une page prêtée au mode Big Picture revient à sa place
         if (_window == null)
         {
             _window = new MainWindow(this);
@@ -172,6 +183,93 @@ public sealed class AppController
     }
 
     /// <summary>
+    /// Ouvre la fenêtre normale sur une page précise (depuis le mode Big Picture : en grand, par-dessus).
+    /// Quand on la ferme, le mode Big Picture repasse devant.
+    /// </summary>
+    public void ShowMainWindow(string page, bool fromBigPicture)
+    {
+        ShowMainWindow();
+        if (_window == null) return;
+        if (fromBigPicture) _window.WindowState = System.Windows.WindowState.Maximized;
+        var window = _window;
+        window.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(() => window.GoToPage(page)));
+    }
+
+    /// <summary>
+    /// Ouvre (ou remet devant) la petite fenêtre externe de l'autoclicker souris ou clavier.
+    /// Elle ne dépend pas de la fenêtre du launcher : on peut fermer celui-ci et la garder sur un 2e écran.
+    /// </summary>
+    public void ShowAutoClickPanel(bool mouse)
+    {
+        var existing = mouse ? _panelMouse : _panelKeys;
+        if (existing != null) { existing.Activate(); return; }
+        var panel = new AutoClickPanel(this, mouse);
+        panel.Closed += (_, _) => { if (mouse) _panelMouse = null; else _panelKeys = null; };
+        if (mouse) { _panelMouse = panel; Config.AutoClick.PanelMouseOpen = true; }
+        else { _panelKeys = panel; Config.AutoClick.PanelKeysOpen = true; }
+        ScheduleSave();
+        panel.Show();
+    }
+
+    /// <summary>
+    /// PC portable à deux cartes graphiques (ex. NVIDIA + AMD intégrée) : Windows lance les applis sur la petite carte
+    /// pour économiser la batterie, et le launcher (flou, particules, grand écran) y rame. On lui demande la carte puissante,
+    /// comme dans Paramètres Windows → Système → Écran → Graphiques. Une seule fois, et sans toucher à un choix déjà fait.
+    /// </summary>
+    private void PreferDedicatedGpu()
+    {
+        if (Config.GpuPreferenceSet || !GpuVendor.IsHybrid) return;
+        Config.GpuPreferenceSet = true;
+        ScheduleSave();
+        try
+        {
+            string? exe = Environment.ProcessPath;
+            if (exe == null) return;
+            using var key = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\DirectX\UserGpuPreferences");
+            if (key.GetValue(exe) != null) return;
+            key.SetValue(exe, "GpuPreference=2;");
+            ToastWindow.Notify("PC portable : le launcher utilisera ta carte graphique puissante à partir du prochain lancement (plus fluide).");
+        }
+        catch { }
+    }
+
+    /// <summary>
+    /// Fenêtre du launcher utilisée par le mode Big Picture pour lui prêter ses pages. Elle reste invisible :
+    /// tout s'affiche dans le mode Big Picture. C'est la même fenêtre qui réapparaît si on revient au launcher.
+    /// </summary>
+    public MainWindow GetHostWindow()
+    {
+        if (_window == null)
+        {
+            _window = new MainWindow(this);
+            _window.Closed += OnMainWindowClosed;
+            PlaceOnStartMonitor(_window);
+            new System.Windows.Interop.WindowInteropHelper(_window).EnsureHandle();   // ses fenêtres de dialogue ont besoin d'un propriétaire
+        }
+        return _window;
+    }
+
+    /// <summary>Ouvre le mode Big Picture (ou le remet devant s'il est déjà ouvert). La fenêtre normale se ferme pour libérer la mémoire.</summary>
+    public void ShowBigPicture()
+    {
+        if (_bigPicture != null) { _bigPicture.BringToFront(); return; }
+        _bigPicture = new BigPictureWindow(this);
+        _bigPicture.Closed += (_, _) =>
+        {
+            _bigPicture = null;
+            // La fenêtre du launcher qui servait en coulisses (invisible) est libérée.
+            if (_window != null && !_window.IsVisible && !IsQuitting) _window.Close();
+            if (!IsQuitting) UpdateBackgroundMode();
+        };
+        if (_window != null && _window.IsVisible) _window.Close();
+        _bigPicture.Show();
+        _bigPicture.Activate();
+        UpdateBackgroundMode();
+    }
+
+    public bool BigPictureOpen => _bigPicture != null;
+
+    /// <summary>
     /// La fenêtre est vraiment fermée (pas juste cachée) : toute sa mémoire est libérée.
     /// Elle est recréée au prochain clic sur l'icône. L'appli passe en mode économie.
     /// </summary>
@@ -180,6 +278,7 @@ public sealed class AppController
         _window = null;
         if (IsQuitting) return;
         UpdateBackgroundMode();
+        _bigPicture?.BringToFront();   // on revient au mode Big Picture s'il est ouvert
         var trim = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
         trim.Tick += (_, _) =>
         {
@@ -312,7 +411,7 @@ public sealed class AppController
     public void UpdateBackgroundMode()
     {
         bool precise = Config.Overlay.Enabled || Config.AutoClick.MouseOn || Config.AutoClick.KeyOn;
-        PowerSaver.SetBackground((_window == null || GameWatch.InGame) && !precise);
+        PowerSaver.SetBackground(((_window == null && _bigPicture == null) || GameWatch.InGame) && !precise);
     }
 
     public void OnMainWindowHidden()
@@ -341,6 +440,9 @@ public sealed class AppController
         _fpsOverlay?.Close();
         _fps.Dispose();
         _window?.Close();
+        _bigPicture?.Close();
+        _panelMouse?.CloseKeepingState();   // elles se rouvriront au prochain démarrage
+        _panelKeys?.CloseKeepingState();
         System.Windows.Application.Current.Shutdown();
     }
 
@@ -824,6 +926,10 @@ public sealed class AppController
                 PcTools.ScreenCapture.SaveReplay();
                 break;
 
+            case HotkeyAction.BigPicture:
+                ShowBigPicture();
+                break;
+
             case HotkeyAction.ToggleFpsOverlay:
                 SetFpsOverlayEnabled(!Config.Overlay.Enabled);
                 ToastWindow.Notify(Config.Overlay.Enabled ? "Overlay FPS affiché" : "Overlay FPS masqué");
@@ -1026,6 +1132,9 @@ public sealed class AppController
     {
         var menu = new WinForms.ContextMenuStrip();
         menu.Items.Add("Ouvrir", null, (_, _) => ShowMainWindow());
+        menu.Items.Add("Mode Big Picture", null, (_, _) => ShowBigPicture());
+        menu.Items.Add("Autoclicker souris (fenêtre)", null, (_, _) => ShowAutoClickPanel(mouse: true));
+        menu.Items.Add("Autoclicker clavier (fenêtre)", null, (_, _) => ShowAutoClickPanel(mouse: false));
         menu.Items.Add("Masquer / afficher les widgets", null, (_, _) => ToggleWidgets());
         menu.Items.Add("Couleurs normales", null, (_, _) => ResetAllColors());
         menu.Items.Add("Crosshair on / off", null, (_, _) => SetCrosshairEnabled(!Config.Crosshair.Enabled));
