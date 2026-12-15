@@ -473,6 +473,38 @@ public partial class MainWindow
         auto.Children.Add(UiHint("Liste commune à toute la classe, choisie par le dev (pour que personne ne rajoute un jeu qui « compte » comme du travail).", new Thickness(0, 4, 0, 0)));
         stack.Children.Add(UiCard(auto, "Applis qui comptent"));
 
+        // Bonus lignes de code.
+        var code = new StackPanel();
+        code.Children.Add(UiRow("Points bonus pour ton code", "+5 points toutes les 10 lignes de C# ajoutées sans erreur de syntaxe (vérifié par l'analyseur C#), pendant que tu travailles. Max 100 points bonus par jour.",
+            UiSwitch(ClassS.CodeBonus, v => { ClassS.CodeBonus = v; _app.ScheduleSave(); CodeTracker.Restart(); })));
+        var codeStatus = UiHint("", new Thickness(0, 6, 0, 0));
+        var folders = UiHint("", new Thickness(0, 6, 0, 0));
+        void ShowCode()
+        {
+            codeStatus.Text = $"En attente : {CodeTracker.PendingLines} ligne{(CodeTracker.PendingLines > 1 ? "s" : "")}  ·  Bonus gagné depuis le lancement : {CodeTracker.SessionBonus} points" +
+                              (CodeTracker.LastStatus.Length > 0 ? "\n" + CodeTracker.LastStatus : "");
+            folders.Text = "Dossiers surveillés : " + string.Join("  ·  ", CodeTracker.Folders);
+        }
+        ShowCode();
+        code.Children.Add(codeStatus);
+        code.Children.Add(folders);
+        var folderButtons = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 8, 0, 0) };
+        folderButtons.Children.Add(UiButton("Ajouter un dossier de projets", null, (_, _) =>
+        {
+            using var dialog = new System.Windows.Forms.FolderBrowserDialog { Description = "Dossier où sont tes projets (Godot, Visual Studio…)", UseDescriptionForTitle = true };
+            if (dialog.ShowDialog() != System.Windows.Forms.DialogResult.OK) return;
+            if (ClassS.CodeFolders.Count == 0) ClassS.CodeFolders.AddRange(CodeTracker.Folders);
+            if (!ClassS.CodeFolders.Contains(dialog.SelectedPath, StringComparer.OrdinalIgnoreCase)) ClassS.CodeFolders.Add(dialog.SelectedPath);
+            _app.ScheduleSave();
+            CodeTracker.Restart();
+            ShowCode();
+        }));
+        folderButtons.Children.Add(UiButton("Dossiers par défaut", null, (_, _) => { ClassS.CodeFolders.Clear(); _app.ScheduleSave(); CodeTracker.Restart(); ShowCode(); }));
+        code.Children.Add(folderButtons);
+        code.Children.Add(UiHint("Seuls les fichiers .cs comptent. La 1re fois que tu enregistres un fichier après le lancement du launcher, il sert de point de départ. Un gros copier-coller ne compte que pour 30 lignes.", new Thickness(0, 6, 0, 0)));
+        stack.Children.Add(UiCard(code, "Bonus code"));
+        CodeTracker.Changed += () => Dispatcher.BeginInvoke(new Action(ShowCode));
+
         // Rappel de pause.
         var pause = new StackPanel();
         pause.Children.Add(UiRow("Rappel de pause", $"Toutes les {ClassS.BreakEvery} min passées sur le PC, une petite fenêtre te propose {ClassS.BreakMinutes} min de pause. Tu peux l'esquiver.",
@@ -671,6 +703,7 @@ public partial class MainWindow
         void Show()
         {
             grid.Children.Clear();
+            if (_shopCategory == "cards") { grid.Children.Add(BuildCardsPanel(Load)); return; }
             if (items == null || me == null) return;
             foreach (var item in items.Where(i => AvatarShop.SlotOf(i.Item) == _shopCategory))
                 grid.Children.Add(ShopCard(item, me, Load));
@@ -689,6 +722,9 @@ public partial class MainWindow
                 pill.Checked += (_, _) => { _shopCategory = value; Show(); };
                 cats.Children.Add(pill);
             }
+            var cardsPill = new RadioButton { Style = (Style)FindResource("TabPill"), Content = "🃏 Cartes", GroupName = group, IsChecked = _shopCategory == "cards", Margin = new Thickness(0, 0, 6, 6) };
+            cardsPill.Checked += (_, _) => { _shopCategory = "cards"; Show(); };
+            cats.Children.Add(cardsPill);
         }
 
         async void Load()
@@ -698,7 +734,7 @@ public partial class MainWindow
             items = await ClassNet.ShopAsync();
             if (me == null || items == null) { points.Text = "Boutique injoignable : " + ClassNet.LastError; return; }
             points.Text = $"🪙 {me.Points:N0} points";
-            if (!items.Any(i => AvatarShop.SlotOf(i.Item) == _shopCategory)) _shopCategory = "hat";
+            if (_shopCategory != "cards" && !items.Any(i => AvatarShop.SlotOf(i.Item) == _shopCategory)) _shopCategory = "hat";
             BuildCats();
             Show();
         }

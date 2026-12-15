@@ -30,6 +30,9 @@ public sealed class ClassSettings
     public bool BreakReminder { get; set; } = true;
     public int BreakEvery { get; set; } = 60;
     public int BreakMinutes { get; set; } = 5;
+    /// <summary>Bonus code : +5 points toutes les 10 lignes de C# ajoutées sans erreur de syntaxe.</summary>
+    public bool CodeBonus { get; set; } = true;
+    public List<string> CodeFolders { get; set; } = new();
     public string UserId { get; set; } = "";             // compte anonyme de CE PC
     public string ProfileId { get; set; } = "";          // perso utilisé (celui d'un autre PC si ce PC y est lié)
     public string RefreshToken { get; set; } = "";       // jeton de session du compte anonyme (propre à ce PC)
@@ -383,6 +386,59 @@ public static class ClassNet
         var (ok, text) = await CallAsync(HttpMethod.Post, "rpc/dev_set_work_apps", body.ToJsonString());
         if (!ok) return Friendly(text);
         return text.Trim() == "true" ? null : "code dev refusé";
+    }
+
+    // =====================================================================
+    //  Cartes à collectionner + bonus code
+    // =====================================================================
+
+    /// <summary>Mes cartes : id (c01…c20, g01…g20) → nombre d'exemplaires. Null si injoignable.</summary>
+    public static async Task<Dictionary<string, int>?> CardsAsync()
+    {
+        if (!Ready) return null;
+        var (ok, text) = await CallAsync(HttpMethod.Get, "user_cards?select=card,count");
+        if (!ok) return null;
+        try
+        {
+            var result = new Dictionary<string, int>();
+            foreach (var row in JsonNode.Parse(text) as JsonArray ?? new JsonArray())
+                if (row?["card"]?.GetValue<string>() is { } card) result[card] = row["count"]?.GetValue<int>() ?? 0;
+            return result;
+        }
+        catch { return null; }
+    }
+
+    /// <summary>Prix d'un booster (réglé sur le serveur, 100 par défaut).</summary>
+    public static async Task<int> BoosterPriceAsync()
+    {
+        var (ok, text) = await CallAsync(HttpMethod.Get, "app_settings?key=eq.booster_price&select=value");
+        if (!ok) return 100;
+        try { return JsonNode.Parse(text) is JsonArray { Count: > 0 } rows ? rows[0]?["value"]?.GetValue<int>() ?? 100 : 100; }
+        catch { return 100; }
+    }
+
+    /// <summary>Ouvre un booster (tirage fait par le serveur) : les 3 cartes dans l'ordre, et les points restants.</summary>
+    public static async Task<(List<string>? Cards, int Points, string? Error)> OpenBoosterAsync()
+    {
+        var (ok, text) = await CallAsync(HttpMethod.Post, "rpc/open_booster", "{}");
+        if (!ok) return (null, 0, text.Contains("open_booster") ? "le script supabase/class_v4.sql n'a pas encore été lancé dans Supabase" : Friendly(text));
+        try
+        {
+            var node = JsonNode.Parse(text);
+            var cards = new List<string>();
+            foreach (var c in node?["cards"] as JsonArray ?? new JsonArray())
+                if (c?.GetValue<string>() is { } id) cards.Add(id);
+            return (cards, node?["points"]?.GetValue<int>() ?? 0, null);
+        }
+        catch (Exception ex) { return (null, 0, ex.Message); }
+    }
+
+    /// <summary>Annonce des lignes de code ajoutées : renvoie les points bonus accordés par le serveur (0 si rien).</summary>
+    public static async Task<int> ClaimCodeBonusAsync(int lines)
+    {
+        if (!Ready) return 0;
+        var (ok, text) = await CallAsync(HttpMethod.Post, "rpc/claim_code_bonus", new JsonObject { ["p_lines"] = lines }.ToJsonString());
+        return ok && int.TryParse(text.Trim(), out int gain) ? gain : 0;
     }
 
     // =====================================================================

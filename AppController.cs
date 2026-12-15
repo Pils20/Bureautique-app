@@ -143,22 +143,48 @@ public sealed class AppController
     }
 
     /// <summary>
-    /// Une seule vérification discrète des mises à jour, 5 s après le lancement
-    /// (le temps que Windows ait le réseau). Petite notification si une version plus récente existe.
+    /// Une vérification des mises à jour 5 s après le lancement (le temps que Windows ait le réseau).
+    /// Si une version est prête : pop-up « Oui / Non » (en plus du statut en haut à gauche du launcher).
+    /// Pendant un jeu, la pop-up attend la fin de la partie.
     /// </summary>
-    private static void CheckUpdatesSoon()
+    private void CheckUpdatesSoon()
     {
         var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
         timer.Tick += async (_, _) =>
         {
             timer.Stop();
             await UpdateChecker.CheckAsync();
-            if (UpdateChecker.State == UpdateState.Available)
-                ToastWindow.Notify(UpdateInstaller.CanInstall
-                    ? $"Mise à jour disponible ({UpdateChecker.Detail}) : clique sur « Installer la mise à jour » dans le launcher."
-                    : $"Mise à jour disponible : {UpdateChecker.Detail}.");
+            if (UpdateChecker.State != UpdateState.Available) return;
+            if (!UpdateInstaller.CanInstall)
+            {
+                ToastWindow.Notify($"Mise à jour disponible : {UpdateChecker.Detail}.");
+                return;
+            }
+            AskUpdateWhenFree();
         };
         timer.Start();
+    }
+
+    private bool _updateAsked;
+
+    private void AskUpdateWhenFree()
+    {
+        if (_updateAsked) return;
+        if (GameWatch.InGame || !DisplayPower.ScreenOn)
+        {
+            var wait = new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
+            wait.Tick += (_, _) => { wait.Stop(); AskUpdateWhenFree(); };
+            wait.Start();
+            return;
+        }
+        _updateAsked = true;
+        var prompt = new UpdatePromptWindow();
+        prompt.Closed += async (_, _) =>
+        {
+            if (prompt.Accepted && UpdateInstaller.CanInstall) await UpdateInstaller.InstallAsync(Quit);
+            else ToastWindow.Notify("D'accord : tu pourras l'installer plus tard avec « Installer la mise à jour » en haut à gauche du launcher.");
+        };
+        prompt.Show();
     }
 
     // =====================================================================
@@ -267,6 +293,8 @@ public sealed class AppController
             if (!on)
             {
                 _wakeTimer?.Stop();
+                // La mesure des FPS (suivi de toutes les images affichées sur le PC) est coupée pendant la veille.
+                if (_fps.Running) { _fpsPaused = true; _fps.Stop(); }
                 foreach (System.Windows.Window w in app.Windows)
                     if (w.IsVisible && !_sleepHidden.Contains(w)) { _sleepHidden.Add(w); w.Hide(); }
                 return;
@@ -291,7 +319,10 @@ public sealed class AppController
             try { w.ShowActivated = activated; } catch (InvalidOperationException) { }
         }
         _sleepHidden.Clear();
+        if (_fpsPaused) { _fpsPaused = false; if (Config.Overlay.Enabled) _fps.Start(); }
     }
+
+    private bool _fpsPaused;
 
     /// <summary>
     /// Fenêtre du launcher utilisée par le mode Big Picture pour lui prêter ses pages. Elle reste invisible :

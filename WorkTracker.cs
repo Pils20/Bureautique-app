@@ -47,6 +47,7 @@ public static class WorkTracker
         s_started = true;
         s_tick.Tick += (_, _) => Tick();
         s_tick.Start();
+        CodeTracker.Restart();
     }
 
     public static void StartPomodoro(int workMinutes, int breakMinutes)
@@ -86,6 +87,7 @@ public static class WorkTracker
 
         string? activity = Detect();
         if (activity != CurrentActivity) { CurrentActivity = activity; Changed?.Invoke(); }
+        CodeTracker.Tick(activity != null);
         if (activity != null) { s_workedInMinute += TickSeconds; SessionSeconds += TickSeconds; }
 
         s_elapsedInMinute += TickSeconds;

@@ -169,6 +169,38 @@ public sealed class CharacterEditorWindow : Window
         _options.Children.Clear();
         _preview.Data = _edit;
 
+        if (_identity && !S.SetupDone)
+        {
+            // Déjà un perso sur un autre PC ? On le récupère avec le code de liaison au lieu d'en créer un nouveau.
+            var link = new StackPanel { Margin = new Thickness(0, 0, 0, 6) };
+            link.Children.Add(new TextBlock
+            {
+                Text = "Tu as déjà un perso sur un autre PC ? Là-bas : Mon profil → « Utiliser ce perso sur un autre PC », puis tape le code ici :",
+                TextWrapping = TextWrapping.Wrap, FontSize = 12.5, Foreground = (Brush)FindResource("SubtleTextBrush"), Margin = new Thickness(0, 0, 0, 6),
+            });
+            var row = new StackPanel { Orientation = Orientation.Horizontal };
+            var box = new TextBox { Width = 150, MaxLength = 8, CharacterCasing = CharacterCasing.Upper, FontFamily = new FontFamily("Consolas"), FontSize = 15 };
+            var go = new Button { Content = "Récupérer mon perso", Margin = new Thickness(8, 0, 0, 0), Padding = new Thickness(12, 4, 12, 4) };
+            go.Click += async (_, _) =>
+            {
+                if (box.Text.Trim().Length < 8) { _error.Text = "Le code de liaison fait 8 caractères."; return; }
+                _error.Text = "Liaison…";
+                var error = await ClassNet.UseLinkCodeAsync(box.Text);
+                if (error != null) { _error.Text = "Liaison refusée : " + error; return; }
+                _app.ScheduleSave();
+                Saved = true;
+                Close();
+            };
+            row.Children.Add(box);
+            row.Children.Add(go);
+            link.Children.Add(row);
+            _options.Children.Add(new Border
+            {
+                Child = link, Padding = new Thickness(12), CornerRadius = new CornerRadius(10), Margin = new Thickness(0, 0, 0, 4),
+                Background = new SolidColorBrush(Color.FromArgb(0x22, 0xFF, 0xFF, 0xFF)),
+            });
+        }
+
         if (_identity)
         {
             _options.Children.Add(Label("Pseudo (visible par ta classe)"));

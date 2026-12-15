@@ -44,7 +44,7 @@ Il est lu au début de chaque session : merci de le suivre.
 - Performances : particules et guirlandes dans `ParticleLayer.cs` / `GarlandLayer.cs`, allègement automatique dans
   `MainWindow.AutoQuality.cs`, mode jeu dans `GameWatch.cs`.
 - « Ma classe » / « Ma maison » : `MainWindow.Class.cs`, `MainWindow.House.cs`, `AvatarView.cs`, `HouseArt.cs`,
-  `PcTools/ClassNet.cs`, scripts `supabase/class.sql`, `class_v2.sql` puis `class_v3.sql` (un perso sur plusieurs PC : `public.me()`). Le code dev n'est JAMAIS dans
+  `PcTools/ClassNet.cs`, scripts `supabase/class.sql`, `class_v2.sql`, `class_v3.sql` (un perso sur plusieurs PC : `public.me()`) puis `class_v4.sql` (cartes, bonus code). Le code dev n'est JAMAIS dans
   le code (dépôt public) : seule son empreinte est dans Supabase, et c'est le serveur qui le vérifie.
 - Fenêtres animées : pas de `AllowsTransparency` sur une fenêtre redessinée en continu (gel de Chrome et des autres
   applis sur le PC portable à double carte graphique) ; animations limitées à 30 images/s.
