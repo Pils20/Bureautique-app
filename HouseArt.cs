@@ -533,3 +533,61 @@ public sealed class HouseRoomView : FrameworkElement
     public HouseRoomView() { Width = HouseArt.RoomW; Height = HouseArt.RoomH; }
     protected override void OnRender(DrawingContext dc) => HouseArt.DrawRoom(dc);
 }
+
+/// <summary>Façade d'une maison du Village (220 × 200) : couleur propre à chacun, abîmée tant qu'elle n'est pas nettoyée.</summary>
+public sealed class HouseFacadeView : FrameworkElement
+{
+    private readonly string _color;
+    private readonly double _clean;
+    private readonly bool _lit;
+
+    public HouseFacadeView(string color, double clean, bool lit) { _color = color; _clean = clean; _lit = lit; }
+
+    protected override void OnRender(DrawingContext dc)
+    {
+        if (ActualWidth < 2) return;
+        double k = Math.Min(ActualWidth / 220, ActualHeight / 200);
+        dc.PushTransform(new ScaleTransform(k, k));
+        dc.DrawRectangle(Brushes.Transparent, null, new Rect(0, 0, 220, 200));
+        bool shabby = _clean < 0.5;
+        string wall = shabby ? "#8D8478" : _color;
+        dc.DrawEllipse(FacadeShadow, null, new Point(110, 198), 110, 8);
+        dc.DrawRectangle(AvatarView.B("#7A5C3E"), null, new Rect(150, 10, 18, 50));   // cheminée
+        dc.DrawRectangle(AvatarView.V(wall), AvatarView.L(wall, 2), new Rect(20, 80, 180, 118));
+        dc.DrawGeometry(AvatarView.V(shabby ? "#5B4636" : "#B5523B"), AvatarView.L("#B5523B", 2), AvatarView.G("M 4,86 L 110,6 L 216,86 Z"));
+        // Porte.
+        dc.DrawRoundedRectangle(AvatarView.V("#7C4A25"), AvatarView.L("#7C4A25", 1.6), new Rect(92, 130, 36, 68), 3, 3);
+        dc.DrawEllipse(AvatarView.B("#FACC15"), null, new Point(122, 166), 2.6, 2.6);
+        // Fenêtres : allumées si le propriétaire est en ligne.
+        foreach (double x in new[] { 36.0, 144.0 })
+        {
+            dc.DrawRectangle(AvatarView.B(_lit ? "#FDE68A" : "#1E293B"), AvatarView.L("#F5F0E6", 3), new Rect(x, 104, 40, 36));
+            dc.DrawLine(AvatarView.P("#F5F0E6", 2.4), new Point(x + 20, 104), new Point(x + 20, 140));
+            dc.DrawLine(AvatarView.P("#F5F0E6", 2.4), new Point(x, 122), new Point(x + 40, 122));
+            if (shabby)
+            {
+                dc.DrawLine(AvatarView.P("#8B5A2B", 6), new Point(x - 4, 108), new Point(x + 44, 136));
+                dc.DrawLine(AvatarView.P("#8B5A2B", 6), new Point(x - 4, 136), new Point(x + 44, 108));
+            }
+        }
+        if (shabby)
+        {
+            dc.DrawGeometry(null, AvatarView.P("#3F3222", 1.6), AvatarView.G("M 60,82 L 56,100 L 64,112 L 58,128"));
+            dc.DrawGeometry(null, AvatarView.P("#E5E7EB", 1, 0), AvatarView.G("M 20,80 Q 30,92 20,104 M 20,80 Q 34,86 44,80 M 20,92 Q 28,88 32,80"));
+        }
+        else if (_clean >= 1)
+        {
+            // Maison toute propre : des fleurs devant.
+            string[] flowers = { "#F43F5E", "#FACC15", "#A855F7", "#F97316" };
+            for (int i = 0; i < 8; i++)
+            {
+                double fx = 26 + i * 8 + (i >= 4 ? 108 : 0);
+                dc.DrawLine(AvatarView.P("#15803D", 1.4), new Point(fx, 198), new Point(fx, 190));
+                dc.DrawEllipse(AvatarView.B(flowers[i % flowers.Length]), null, new Point(fx, 189), 3, 3);
+            }
+        }
+        dc.Pop();
+    }
+
+    private static readonly Brush FacadeShadow = AvatarView.Frozen(new RadialGradientBrush(Color.FromArgb(70, 0, 0, 0), Color.FromArgb(0, 0, 0, 0)));
+}

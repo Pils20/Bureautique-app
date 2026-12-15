@@ -30,7 +30,8 @@ public sealed class ClassSettings
     public bool BreakReminder { get; set; } = true;
     public int BreakEvery { get; set; } = 60;
     public int BreakMinutes { get; set; } = 5;
-    public string UserId { get; set; } = "";
+    public string UserId { get; set; } = "";             // compte anonyme de CE PC
+    public string ProfileId { get; set; } = "";          // perso utilisé (celui d'un autre PC si ce PC y est lié)
     public string RefreshToken { get; set; } = "";       // jeton de session du compte anonyme (propre à ce PC)
 }
 
@@ -130,6 +131,23 @@ public static class ClassNet
     private static DateTime s_accessUntil;
 
     public static bool Ready => Leaderboard.IsConfigured && Settings.SetupDone;
+
+    /// <summary>Id du perso de ce PC (celui d'un autre PC si ce PC y est lié).</summary>
+    public static string MyId => Settings.ProfileId.Length > 0 ? Settings.ProfileId : Settings.UserId;
+
+    private static bool s_profileIdChecked;
+
+    /// <summary>Demande au serveur quel perso utilise ce PC (une fois par lancement ; sans le script v3 : le sien).</summary>
+    private static async Task EnsureProfileIdAsync()
+    {
+        if (s_profileIdChecked) return;
+        var (ok, text) = await CallAsync(HttpMethod.Post, "rpc/my_profile_id", "{}");
+        if (!ok && !text.Contains("my_profile_id") && !text.Contains("Could not find")) return;   // panne : on réessaiera
+        s_profileIdChecked = true;
+        string id = ok ? text.Trim().Trim('"') : "";
+        if (id == "null") id = "";
+        if (id != Settings.ProfileId) { Settings.ProfileId = id == Settings.UserId ? "" : id; SaveNeeded?.Invoke(); }
+    }
     public static string LastError { get; private set; } = "";
 
     // =====================================================================
@@ -227,6 +245,7 @@ public static class ClassNet
         var s = Settings;
         if (!Leaderboard.IsConfigured) return "serveur non configuré";
         if (!await EnsureSessionAsync()) return LastError;
+        await EnsureProfileIdAsync();
         var fields = new JsonObject
         {
             ["class_code"] = s.ClassCode, ["name"] = s.Name.Trim(), ["discreet"] = s.Discreet,
@@ -234,7 +253,7 @@ public static class ClassNet
         };
         if (stats != null) fields["stats"] = stats;
 
-        var (ok, text) = await CallAsync(HttpMethod.Patch, $"profiles?id=eq.{s.UserId}", fields.ToJsonString(), "return=representation");
+        var (ok, text) = await CallAsync(HttpMethod.Patch, $"profiles?id=eq.{MyId}", fields.ToJsonString(), "return=representation");
         if (ok && text.Trim() != "[]") return null;
         if (!ok) return text;
 
@@ -247,10 +266,11 @@ public static class ClassNet
     public static async Task<MyProfile?> GetMeAsync()
     {
         if (!Ready) return null;
-        var (ok, text) = await CallAsync(HttpMethod.Get, $"profiles?id=eq.{Settings.UserId}&select=points,total_seconds,owned,cleaned,house");
+        await EnsureProfileIdAsync();
+        var (ok, text) = await CallAsync(HttpMethod.Get, $"profiles?id=eq.{MyId}&select=points,total_seconds,owned,cleaned,house");
         // Script class_v2.sql pas encore lancé : colonnes de la maison absentes, on fait sans.
         if (!ok && text.Contains("column", StringComparison.OrdinalIgnoreCase))
-            (ok, text) = await CallAsync(HttpMethod.Get, $"profiles?id=eq.{Settings.UserId}&select=points,total_seconds,owned");
+            (ok, text) = await CallAsync(HttpMethod.Get, $"profiles?id=eq.{MyId}&select=points,total_seconds,owned");
         if (!ok) return null;
         try { var list = JsonSerializer.Deserialize<List<MyProfile>>(text); return list is { Count: > 0 } ? list[0] : null; }
         catch { return null; }
@@ -365,9 +385,64 @@ public static class ClassNet
         return text.Trim() == "true" ? null : "code dev refusé";
     }
 
+    // =====================================================================
+    //  Un même perso sur plusieurs PC
+    // =====================================================================
+
+    /// <summary>Crée un code (8 caractères, 15 min) à taper sur l'autre PC. Renvoie (code, erreur).</summary>
+    public static async Task<(string? Code, string? Error)> CreateLinkCodeAsync()
+    {
+        var (ok, text) = await CallAsync(HttpMethod.Post, "rpc/create_link_code", "{}");
+        if (!ok) return (null, Friendly(text));
+        return (text.Trim().Trim('"'), null);
+    }
+
+    /// <summary>Lie ce PC au perso du code, puis recharge pseudo, classe et perso. Null si c'est bon.</summary>
+    public static async Task<string?> UseLinkCodeAsync(string code)
+    {
+        var (ok, text) = await CallAsync(HttpMethod.Post, "rpc/use_link_code", new JsonObject { ["p_code"] = code.Trim().ToUpperInvariant() }.ToJsonString());
+        if (!ok) return Friendly(text);
+        string id = text.Trim().Trim('"');
+        if (id.Length == 0 || id == "null") return "code faux ou expiré (il dure 15 minutes)";
+        Settings.ProfileId = id == Settings.UserId ? "" : id;
+        s_profileIdChecked = true;
+        var (got, profile) = await CallAsync(HttpMethod.Get, $"profiles?id=eq.{MyId}&select=name,class_code,avatar,discreet");
+        if (got)
+        {
+            try
+            {
+                if (JsonNode.Parse(profile) is JsonArray { Count: > 0 } rows && rows[0] is JsonObject row)
+                {
+                    Settings.Name = row["name"]?.GetValue<string>() ?? Settings.Name;
+                    Settings.ClassCode = row["class_code"]?.GetValue<string>() ?? Settings.ClassCode;
+                    Settings.Discreet = row["discreet"]?.GetValue<bool>() ?? Settings.Discreet;
+                    if (row["avatar"] is JsonObject avatar) Settings.Avatar = avatar.Deserialize<AvatarData>() ?? Settings.Avatar;
+                    Settings.SetupDone = true;
+                }
+            }
+            catch { }
+        }
+        SaveNeeded?.Invoke();
+        return null;
+    }
+
+    /// <summary>Supprime mon perso (sur un PC lié : délie seulement ce PC). Null si c'est bon.</summary>
+    public static async Task<string?> DeleteMyProfileAsync()
+    {
+        var (ok, text) = await CallAsync(HttpMethod.Post, "rpc/delete_my_profile", "{}");
+        if (!ok) return Friendly(text);
+        Settings.ProfileId = "";
+        Settings.SetupDone = false;
+        Settings.House = new();
+        s_profileIdChecked = false;
+        SaveNeeded?.Invoke();
+        return null;
+    }
+
     /// <summary>Message serveur → phrase lisible.</summary>
     private static string Friendly(string text) =>
         text.Contains("pas assez") ? "pas assez de points"
+        : text.Contains("link_code") || text.Contains("delete_my_profile") ? "le script supabase/class_v3.sql n'a pas encore été lancé dans Supabase"
         : text.Contains("Could not find the function") || text.Contains("does not exist") ? "le script supabase/class_v2.sql n'a pas encore été lancé dans Supabase"
         : text;
 

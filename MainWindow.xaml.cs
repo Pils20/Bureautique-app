@@ -168,6 +168,9 @@ public partial class MainWindow : Window
         else if (sender == NavRemote) { ShowPage(RemotePage); if (RemoteTabs.Children.Count == 0) InitRemotePage(); }
         else if (sender == NavClass) { ShowPage(ClassPage); if (ClassTabs.Children.Count == 0) InitClassPage(); }
         else if (sender == NavHouse) { ShowPage(HousePage); if (HouseTabs.Children.Count == 0) InitHousePage(); }
+        else if (sender == NavShop) { ShowPage(ShopPage); ShopContent.Child = ClassGate(BuildShopTab); }
+        else if (sender == NavProfile) { ShowPage(ProfilePage); ProfileContent.Child = ClassGate(BuildClassProfileTab); }
+        else if (sender == NavVillage) { ShowPage(VillagePage); VillageContent.Child = ClassGate(BuildVillage); }
         else if (sender == NavGames) { ShowPage(GamesPage); if (GamesTabs.Children.Count == 0) InitGamesPage(); }
         else if (sender == NavTools) { ShowPage(ToolsPage); if (ToolsTabs.Children.Count == 0) InitToolsPage(); }
     }
@@ -182,7 +185,7 @@ public partial class MainWindow : Window
     {
         if (_deferred.Remove(page, out var build)) build();
         if (page != AimPage && (_aimRunning || _aimCountdown != null)) AbortAim(); // on quitte une partie en cours
-        foreach (var p in new FrameworkElement[] { HomePage, MonitoringPage, LocalAiPage, DeadlinesPage, LiveNaturePage, ImageGenPage, WidgetsPage, DisplayPage, ColorsPage, CrosshairPage, OverlayPage, WifiPage, AimPage, SleepPage, BonusPage, ThemesPage, SettingsPage, ModesPage, PrivatePage, AutoClickPage, OptimizePage, NetworkPage, RemotePage, ClassPage, HousePage, GamesPage, ToolsPage })
+        foreach (var p in new FrameworkElement[] { HomePage, MonitoringPage, LocalAiPage, DeadlinesPage, LiveNaturePage, ImageGenPage, WidgetsPage, DisplayPage, ColorsPage, CrosshairPage, OverlayPage, WifiPage, AimPage, SleepPage, BonusPage, ThemesPage, SettingsPage, ModesPage, PrivatePage, AutoClickPage, OptimizePage, NetworkPage, RemotePage, ClassPage, HousePage, ShopPage, ProfilePage, VillagePage, GamesPage, ToolsPage })
             p.Visibility = p == page ? Visibility.Visible : Visibility.Collapsed;
         UpdateHomeTimer();
         UpdateWifiPage(page == WifiPage);

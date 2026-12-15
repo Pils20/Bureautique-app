@@ -30,22 +30,69 @@ public partial class MainWindow
         }
         if (!ClassS.SetupDone)
         {
-            var go = UiButton("Créer mon perso", "", (_, _) => { OpenCharacterEditor(identity: true); InitClassPage(); }, accent: true);
+            var go = UiButton("Créer mon perso", "\uE77B", (_, _) => { OpenCharacterEditor(identity: true); InitClassPage(); }, accent: true);
             go.HorizontalAlignment = HorizontalAlignment.Left;
             var stack = new StackPanel();
             stack.Children.Add(UiHint("Choisis un pseudo, le code de ta classe (le même pour tout le monde, ex. ISART-PROG-1) et crée ton perso. " +
                                       "Ensuite, ton temps de travail te rapporte des points (1 par minute) à dépenser dans la boutique.", new Thickness(0, 0, 0, 12)));
             stack.Children.Add(go);
-            ClassContent.Child = UiCard(stack, "Rejoins ta classe");
+            var both = new StackPanel();
+            both.Children.Add(UiCard(stack, "Rejoins ta classe"));
+            both.Children.Add(LinkCodeCard(firstTime: true));
+            ClassContent.Child = both;
             return;
         }
         SetupTabs(ClassTabs, ClassContent, new[]
         {
             new TabDef("La place", "", BuildPlazaTab),
             new TabDef("Mon travail", "", BuildWorkTab),
-            new TabDef("Boutique", "", BuildShopTab),
-            new TabDef("Mon profil", "", BuildClassProfileTab),
+            new TabDef("LeaderBoard", "", BuildLeaderboardTab),
         });
+    }
+
+    /// <summary>Pages Boutique / Mon profil / Village : seulement une fois le perso créé.</summary>
+    private FrameworkElement ClassGate(Func<FrameworkElement> build)
+    {
+        if (Leaderboard.IsConfigured && ClassS.SetupDone) return build();
+        var go = UiButton("Aller dans Ma classe", null, (_, _) => NavClass.IsChecked = true, accent: true);
+        go.HorizontalAlignment = HorizontalAlignment.Left;
+        var stack = new StackPanel();
+        stack.Children.Add(UiHint("Crée d'abord ton perso dans « Ma classe ».", new Thickness(0, 0, 0, 12)));
+        stack.Children.Add(go);
+        return UiCard(stack, "Pas encore de perso");
+    }
+
+    /// <summary>Lier ce PC à un perso existant (créé sur un autre PC) avec un code de liaison.</summary>
+    private Border LinkCodeCard(bool firstTime)
+    {
+        var stack = new StackPanel();
+        stack.Children.Add(UiHint(firstTime
+            ? "Tu as déjà créé ton perso sur un autre PC ? Là-bas : Mon profil → « Utiliser ce perso sur un autre PC », puis tape le code ici."
+            : "Ce PC a un autre perso que celui que tu veux garder ? Sur le PC qui a le bon perso : « Utiliser ce perso sur un autre PC », puis tape le code ici. Le perso de ce PC est fusionné dedans (points, temps et objets récupérés) puis supprimé.",
+            new Thickness(0, 0, 0, 10)));
+        var row = new StackPanel { Orientation = Orientation.Horizontal };
+        var box = new TextBox { Width = 160, MaxLength = 8, CharacterCasing = CharacterCasing.Upper, FontSize = 16, FontFamily = new FontFamily("Consolas"), VerticalContentAlignment = VerticalAlignment.Center };
+        var status = UiHint("", new Thickness(0, 8, 0, 0));
+        row.Children.Add(box);
+        var use = UiButton("Lier ce PC", null, async (_, _) =>
+        {
+            if (box.Text.Trim().Length < 8) { status.Text = "Le code fait 8 caractères."; return; }
+            status.Text = "Liaison…";
+            var error = await ClassNet.UseLinkCodeAsync(box.Text);
+            if (error != null) { status.Text = "Refusé : " + error; return; }
+            _app.ScheduleSave();
+            WorkTracker.ProfileChanged();
+            ToastWindow.Notify($"Ce PC utilise maintenant le perso « {ClassS.Name} ».");
+            ClassTabs.Children.Clear();
+            HouseTabs.Children.Clear();
+            InitClassPage();
+            if (ProfilePage.Visibility == Visibility.Visible) ProfileContent.Child = ClassGate(BuildClassProfileTab);
+        }, accent: true);
+        use.Margin = new Thickness(8, 0, 0, 0);
+        row.Children.Add(use);
+        stack.Children.Add(row);
+        stack.Children.Add(status);
+        return UiCard(stack, firstTime ? "J'ai déjà un perso sur un autre PC" : "Récupérer le perso d'un autre PC");
     }
 
     /// <summary>Éditeur du perso (avec pseudo et code de classe si identity). Renvoie vrai si enregistré.</summary>
@@ -194,7 +241,7 @@ public partial class MainWindow
             }
             w.Member = m;
             w.View.Data = m.AvatarData();
-            w.Tag.Text = m.Name + (m.Id == ClassS.UserId ? " (toi)" : "");
+            w.Tag.Text = m.Name + (m.Id == ClassNet.MyId ? " (toi)" : "");
             w.View.Asleep = !m.Online && m.LastSeen != null;
             w.Seat = w.View.Asleep ? seat++ : -1;
         }
@@ -340,7 +387,7 @@ public partial class MainWindow
         }
         var close = new Button { Content = "Fermer", Padding = new Thickness(14, 6, 14, 6), Margin = new Thickness(0, 0, 8, 0) };
         close.Click += (_, _) => _plazaStats.Visibility = Visibility.Collapsed;
-        var visit = new Button { Content = m.Id == ClassS.UserId ? "Voir ma maison" : "Visiter sa maison", Padding = new Thickness(14, 6, 14, 6) };
+        var visit = new Button { Content = m.Id == ClassNet.MyId ? "Voir ma maison" : "Visiter sa maison", Padding = new Thickness(14, 6, 14, 6) };
         visit.Click += (_, _) => ShowMemberHouse(m);
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 14, 0, 0) };
         actions.Children.Add(close);
@@ -445,7 +492,7 @@ public partial class MainWindow
             if (await ClassNet.WorkAppsAsync() is { } shared) { ClassS.WorkApps = shared; ShowApps(); }
             var members = await ClassNet.MembersAsync();
             if (members == null) { server.Text = "Serveur injoignable : " + ClassNet.LastError; return; }
-            var mine = members.FirstOrDefault(m => m.Id == ClassS.UserId);
+            var mine = members.FirstOrDefault(m => m.Id == ClassNet.MyId);
             server.Text = mine == null ? "Profil pas encore envoyé au serveur (ça se fera tout seul)."
                 : $"Aujourd'hui : {Hours(mine.TodaySeconds)}  ·  7 jours : {Hours(mine.WeekSeconds)}  ·  Total : {Hours(mine.TotalSeconds)}  ·  {mine.Points:N0} points";
             ranking.Children.Clear();
@@ -457,7 +504,7 @@ public partial class MainWindow
                 var t = new TextBlock { Text = Hours(m.WeekSeconds), FontWeight = FontWeights.SemiBold };
                 DockPanel.SetDock(t, Dock.Right);
                 row.Children.Add(t);
-                row.Children.Add(new TextBlock { Text = $"{(i switch { 1 => "🥇", 2 => "🥈", 3 => "🥉", _ => i + "." })}  {m.Name}{(m.Id == ClassS.UserId ? " (toi)" : "")}" });
+                row.Children.Add(new TextBlock { Text = $"{(i switch { 1 => "🥇", 2 => "🥈", 3 => "🥉", _ => i + "." })}  {m.Name}{(m.Id == ClassNet.MyId ? " (toi)" : "")}" });
                 ranking.Children.Add(row);
             }
         }
@@ -479,6 +526,125 @@ public partial class MainWindow
         Update();
         LoadServer();
         return stack;
+    }
+
+    // =====================================================================
+    //  LeaderBoard (temps de travail, pièces, Aim trainer) — entre les membres de la classe
+    // =====================================================================
+
+    private string _boardKind = "time";
+    private string _boardPeriod = "week";
+    private string _boardAim = "";
+
+    private FrameworkElement BuildLeaderboardTab()
+    {
+        var stack = new StackPanel();
+        var kinds = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) };
+        var options = new WrapPanel { Margin = new Thickness(0, 0, 0, 10) };
+        var list = new StackPanel();
+        var status = UiHint("Chargement…");
+        stack.Children.Add(kinds);
+        stack.Children.Add(options);
+        stack.Children.Add(status);
+        stack.Children.Add(list);
+        List<ClassMember>? members = null;
+
+        RadioButton Pill(string text, string group, bool selected, Action pick)
+        {
+            var pill = new RadioButton { Style = (Style)FindResource("TabPill"), Content = text, GroupName = group, IsChecked = selected, Margin = new Thickness(0, 0, 6, 6) };
+            pill.Checked += (_, _) => pick();
+            return pill;
+        }
+
+        void Show()
+        {
+            list.Children.Clear();
+            options.Children.Clear();
+            if (members == null) return;
+            string group = "lbopt" + Guid.NewGuid().ToString("N");
+            List<(ClassMember M, double Value, string Text)> rows;
+            if (_boardKind == "time")
+            {
+                options.Children.Add(Pill("Aujourd'hui", group, _boardPeriod == "today", () => { _boardPeriod = "today"; Show(); }));
+                options.Children.Add(Pill("7 derniers jours", group, _boardPeriod == "week", () => { _boardPeriod = "week"; Show(); }));
+                options.Children.Add(Pill("Depuis le début", group, _boardPeriod == "total", () => { _boardPeriod = "total"; Show(); }));
+                rows = members.Select(m =>
+                {
+                    int sec = _boardPeriod switch { "today" => m.TodaySeconds, "total" => m.TotalSeconds, _ => m.WeekSeconds };
+                    return (m, (double)sec, Hours(sec));
+                }).ToList();
+            }
+            else if (_boardKind == "coins")
+            {
+                rows = members.Select(m => (m, (double)m.Points, $"🪙 {m.Points:N0}")).ToList();
+            }
+            else
+            {
+                // Records de l'Aim trainer envoyés avec chaque profil.
+                var scores = new Dictionary<string, List<(ClassMember, double)>>();
+                foreach (var m in members)
+                    if (m.Stats.ValueKind == JsonValueKind.Object && m.Stats.TryGetProperty("aim", out var aim) && aim.ValueKind == JsonValueKind.Object)
+                        foreach (var r in aim.EnumerateObject())
+                            if (r.Value.ValueKind == JsonValueKind.Number)
+                            {
+                                if (!scores.TryGetValue(r.Name, out var l)) scores[r.Name] = l = new();
+                                l.Add((m, r.Value.GetDouble()));
+                            }
+                if (scores.Count == 0) { status.Text = "Personne n'a encore de record à l'Aim trainer dans ta classe."; return; }
+                if (!scores.ContainsKey(_boardAim)) _boardAim = scores.OrderByDescending(k => k.Value.Count).First().Key;
+                foreach (var board in scores.Keys.OrderBy(k => k))
+                {
+                    string b = board;
+                    options.Children.Add(Pill(AimBoardLabel(board), group, board == _boardAim, () => { _boardAim = b; Show(); }));
+                }
+                bool tracking = _boardAim.StartsWith(nameof(AimMode.Tracking), StringComparison.OrdinalIgnoreCase);
+                rows = scores[_boardAim].Select(x => (x.Item1, x.Item2, tracking ? $"{x.Item2:0.#} %" : $"{x.Item2:0}")).ToList();
+            }
+            status.Text = "";
+            int rank = 0;
+            foreach (var (m, value, text) in rows.OrderByDescending(r => r.Value).Take(30))
+            {
+                rank++;
+                bool me = m.Id == ClassNet.MyId;
+                var row = new DockPanel { Margin = new Thickness(0, 2, 0, 2) };
+                var right = new TextBlock { Text = text, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, FontSize = 15 };
+                DockPanel.SetDock(right, Dock.Right);
+                row.Children.Add(right);
+                var medal = new TextBlock { Text = rank switch { 1 => "🥇", 2 => "🥈", 3 => "🥉", _ => rank + "." }, Width = 36, FontSize = 16, VerticalAlignment = VerticalAlignment.Center };
+                row.Children.Add(medal);
+                var face = new AvatarView { Width = 30, Height = 46, Data = m.AvatarData(), Time = 1, Margin = new Thickness(0, 0, 10, 0) };
+                row.Children.Add(face);
+                row.Children.Add(new TextBlock { Text = m.Name + (me ? " (toi)" : ""), FontSize = 15, FontWeight = me ? FontWeights.Bold : FontWeights.Normal, VerticalAlignment = VerticalAlignment.Center });
+                var card = new Border { Child = row, Padding = new Thickness(12, 6, 12, 6), Margin = new Thickness(0, 0, 0, 6), CornerRadius = new CornerRadius(12),
+                    Background = new SolidColorBrush(me ? Color.FromArgb(0x33, 0xFF, 0xFF, 0xFF) : Color.FromArgb(0x16, 0xFF, 0xFF, 0xFF)) };
+                list.Children.Add(card);
+            }
+        }
+
+        string kindGroup = "lbkind" + Guid.NewGuid().ToString("N");
+        kinds.Children.Add(Pill("⏱ Temps de travail", kindGroup, _boardKind == "time", () => { _boardKind = "time"; Show(); }));
+        kinds.Children.Add(Pill("🪙 Pièces", kindGroup, _boardKind == "coins", () => { _boardKind = "coins"; Show(); }));
+        kinds.Children.Add(Pill("🎯 Aim trainer", kindGroup, _boardKind == "aim", () => { _boardKind = "aim"; Show(); }));
+
+        async void Load()
+        {
+            members = await ClassNet.MembersAsync();
+            if (members == null) { status.Text = "Classement injoignable : " + ClassNet.LastError; return; }
+            Show();
+        }
+        stack.IsVisibleChanged += (_, _) => { if (stack.IsVisible) Load(); };
+        Load();
+        return stack;
+    }
+
+    /// <summary>« Gridshot-Normal-30s » → « Gridshot · Normal · 30 s ».</summary>
+    private static string AimBoardLabel(string board)
+    {
+        var parts = board.Split('-');
+        if (parts.Length != 3) return board;
+        string mode = Enum.TryParse<AimMode>(parts[0], out var m) ? AimModeLabel(m) : parts[0];
+        string diff = Enum.TryParse<AimDifficulty>(parts[1], out var d) ? DifficultyLabel(d) : parts[1];
+        return $"{mode} · {diff} · {parts[2].TrimEnd('s')} s";
     }
 
     // =====================================================================
@@ -634,6 +800,50 @@ public partial class MainWindow
                 _ = ClassNet.SaveProfileAsync(ClassStats.Build());
             })), "Vie privée"));
 
+        // Plusieurs PC.
+        var pcs = new StackPanel();
+        pcs.Children.Add(UiHint("Pour avoir ce même perso (points, objets, maison) sur ton autre PC : crée un code ici et tape-le là-bas (Ma classe ou Mon profil). Il est valable 15 minutes.", new Thickness(0, 0, 0, 10)));
+        var codeText = new TextBlock { FontSize = 26, FontWeight = FontWeights.Bold, FontFamily = new FontFamily("Consolas"), Margin = new Thickness(0, 0, 0, 6) };
+        var codeHint = UiHint("");
+        var create = UiButton("Utiliser ce perso sur un autre PC", null, async (_, _) =>
+        {
+            codeHint.Text = "Création du code…";
+            var (code, error) = await ClassNet.CreateLinkCodeAsync();
+            if (code == null) { codeHint.Text = "Impossible : " + error; return; }
+            codeText.Text = code;
+            codeHint.Text = $"À taper sur l'autre PC avant {DateTime.Now.AddMinutes(15):HH:mm}. Ne le donne à personne d'autre : il donne accès à ton perso.";
+        }, accent: true);
+        create.HorizontalAlignment = HorizontalAlignment.Left;
+        create.Margin = new Thickness(0, 0, 0, 10);
+        pcs.Children.Add(create);
+        pcs.Children.Add(codeText);
+        pcs.Children.Add(codeHint);
+        stack.Children.Add(UiCard(pcs, "Mon perso sur plusieurs PC"));
+        stack.Children.Add(LinkCodeCard(firstTime: false));
+
+        // Supprimer mon perso (deux clics pour confirmer).
+        var del = new StackPanel();
+        del.Children.Add(UiHint(ClassS.ProfileId.Length > 0 && ClassS.ProfileId != ClassS.UserId
+            ? "Ce PC est lié au perso d'un autre PC : supprimer ici délie seulement ce PC (le perso reste sur l'autre)."
+            : "Supprime ton perso, tes points, tes objets et ta maison du serveur. Impossible à annuler.", new Thickness(0, 0, 0, 10)));
+        bool armed = false;
+        Button? delete = null;
+        delete = UiButton("Supprimer mon perso", null, async (_, _) =>
+        {
+            if (!armed) { armed = true; delete!.Content = "Vraiment ? Re-clique pour supprimer"; return; }
+            var error = await ClassNet.DeleteMyProfileAsync();
+            if (error != null) { ToastWindow.Notify("Suppression impossible : " + error); return; }
+            _app.ScheduleSave();
+            ToastWindow.Notify("Perso supprimé de ce PC.");
+            ClassTabs.Children.Clear();
+            HouseTabs.Children.Clear();
+            NavClass.IsChecked = true;
+            InitClassPage();
+        });
+        delete.HorizontalAlignment = HorizontalAlignment.Left;
+        del.Children.Add(delete);
+        stack.Children.Add(UiCard(del, "Supprimer mon perso"));
+
         stack.Children.Add(UiCard(UiHint(
             "• Seuls ceux qui ont le même code de classe te voient.\n" +
             "• Ton compte est anonyme : pas d'e-mail ni de mot de passe, il est lié à ce PC.\n" +
@@ -649,11 +859,11 @@ public partial class MainWindow
 
     private void InitClassSettingsCard()
     {
-        if (StartupSwitch.Parent is not Border startupCard || startupCard.Parent is not Panel settings) return;
-        var row = UiRow("Mon perso et ma classe", "Modifier ton perso, ton pseudo ou ton code de classe (page « Ma classe »).",
-            UiButton("Modifier", "", (_, _) => { if (OpenCharacterEditor(identity: true) && ClassTabs.Children.Count > 0) InitClassPage(); }));
-        var card = new Border { Style = (Style)FindResource("Card"), Margin = new Thickness(0, 6, 0, 0), Padding = new Thickness(18, 10, 18, 10), Child = row };
-        settings.Children.Insert(settings.Children.IndexOf(startupCard) + 1, card);
+        var settings = SettingsStack;
+        settings.Children.Add(new TextBlock { Text = "Ma classe", Style = (Style)FindResource("SectionTitle"), Margin = new Thickness(0, 22, 0, 10) });
+        var row = UiRow("Mon perso et ma classe", "Modifier ton perso, ton pseudo ou ton code de classe.",
+            UiButton("Modifier", null, (_, _) => { if (OpenCharacterEditor(identity: true) && ClassTabs.Children.Count > 0) InitClassPage(); }));
+        settings.Children.Add(new Border { Style = (Style)FindResource("Card"), Padding = new Thickness(18, 10, 18, 10), Child = row });
         settings.Children.Add(BuildDevCard());
     }
 

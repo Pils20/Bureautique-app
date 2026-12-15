@@ -24,6 +24,12 @@ public sealed class AvatarData
     public string Face { get; set; } = "";
     public string Effect { get; set; } = "";
     public string Pet { get; set; } = "";
+    public string Brows { get; set; } = "normal";      // normal | thick | thin | arched | none
+    public string Nose { get; set; } = "small";        // small | round | pointy | none
+    public string Beard { get; set; } = "";            // "" | stubble | short | goatee | full
+    public string Body { get; set; } = "normal";       // slim | normal | broad
+    public bool Blush { get; set; } = true;
+    public bool Lashes { get; set; }
 
     public AvatarData Clone() => (AvatarData)MemberwiseClone();
 
@@ -43,15 +49,22 @@ public sealed class AvatarData
     public static readonly (string Key, string Name)[] HairStyles =
     {
         ("short", "Courts"), ("side", "Raie sur le côté"), ("long", "Longs"), ("ponytail", "Queue de cheval"), ("bun", "Chignon"),
-        ("spiky", "En pics"), ("curly", "Bouclés"), ("afro", "Afro"), ("mohawk", "Crête"), ("bald", "Rasé"),
+        ("wavy", "Ondulés"), ("braids", "Tresses"), ("pigtails", "Couettes"), ("spiky", "En pics"), ("curly", "Bouclés"),
+        ("afro", "Afro"), ("mohawk", "Crête"), ("buzz", "Très courts"), ("bald", "Rasé"),
     };
-    public static readonly (string Key, string Name)[] EyeStyles = { ("round", "Ronds"), ("happy", "Joyeux"), ("sleepy", "Endormis"), ("sharp", "Déterminés"), ("wink", "Clin d'œil") };
-    public static readonly (string Key, string Name)[] Mouths = { ("smile", "Sourire"), ("grin", "Grand sourire"), ("neutral", "Neutre"), ("open", "Étonné"), ("tongue", "Langue tirée") };
+    public static readonly (string Key, string Name)[] EyeStyles = { ("round", "Ronds"), ("big", "Grands"), ("dots", "Points"), ("happy", "Joyeux"), ("sleepy", "Endormis"), ("sharp", "Déterminés"), ("wink", "Clin d'œil") };
+    public static readonly (string Key, string Name)[] Mouths = { ("smile", "Sourire"), ("teeth", "Sourire dents"), ("grin", "Grand sourire"), ("smirk", "En coin"), ("neutral", "Neutre"), ("open", "Étonné"), ("tongue", "Langue tirée") };
+    public static readonly (string Key, string Name)[] BrowStyles = { ("normal", "Normaux"), ("thick", "Épais"), ("thin", "Fins"), ("arched", "Arqués"), ("none", "Aucun") };
+    public static readonly (string Key, string Name)[] NoseStyles = { ("small", "Petit"), ("round", "Rond"), ("pointy", "Pointu"), ("none", "Aucun") };
+    public static readonly (string Key, string Name)[] Beards = { ("", "Aucune"), ("stubble", "Mal rasé"), ("short", "Courte"), ("goatee", "Bouc"), ("full", "Fournie") };
+    public static readonly (string Key, string Name)[] Bodies = { ("slim", "Fin"), ("normal", "Normal"), ("broad", "Costaud") };
 
     public static AvatarData Random(Random r) => new()
     {
         Skin = Skins[r.Next(Skins.Length)], Hair = HairStyles[r.Next(HairStyles.Length)].Key, HairColor = HairColors[r.Next(HairColors.Length)],
         Eyes = EyeStyles[r.Next(EyeStyles.Length)].Key, EyeColor = EyeColors[r.Next(EyeColors.Length)], Mouth = Mouths[r.Next(Mouths.Length)].Key,
+        Brows = BrowStyles[r.Next(BrowStyles.Length - 1)].Key, Nose = NoseStyles[r.Next(NoseStyles.Length)].Key, Body = Bodies[r.Next(Bodies.Length)].Key,
+        Beard = r.Next(4) == 0 ? Beards[1 + r.Next(Beards.Length - 1)].Key : "", Blush = r.Next(3) > 0, Lashes = r.Next(2) == 0,
         TopColor = Clothes[r.Next(Clothes.Length)], PantsColor = Clothes[r.Next(Clothes.Length)], ShoesColor = Clothes[r.Next(Clothes.Length)],
     };
 }
@@ -250,11 +263,14 @@ public sealed class AvatarView : FrameworkElement
         if (Facing < 0) dc.PushTransform(new ScaleTransform(-1, 1, 50, 0));
         dc.PushTransform(new TranslateTransform(0, -bob));
 
+        double width = a.Body switch { "slim" => 0.88, "broad" => 1.14, _ => 1.0 };
+        if (width != 1.0) dc.PushTransform(new ScaleTransform(width, 1, 50, 0));
         DrawLeg(dc, 42, swing * 22, a, back: true);
         DrawLeg(dc, 58, -swing * 22, a, back: false);
         DrawArm(dc, 31, -swing * 26, a, back: true);
         DrawBody(dc, a);
         DrawArm(dc, 69, swing * 26, a, back: false);
+        if (width != 1.0) dc.Pop();
 
         // Cou + tête.
         dc.DrawRoundedRectangle(B(a.Skin, 0.12), null, new Rect(44.5, 82, 11, 12), 4, 4);
@@ -389,10 +405,21 @@ public sealed class AvatarView : FrameworkElement
         dc.DrawEllipse(R(a.Skin), L(a.Skin, 1.5), new Point(21, 61), 5, 7);   // oreilles
         dc.DrawEllipse(R(a.Skin), L(a.Skin, 1.5), new Point(79, 61), 5, 7);
         dc.DrawEllipse(R(a.Skin), L(a.Skin), center, 29.5, 29.5);
-        dc.DrawEllipse(B("#F43F5E", -0.6), null, new Point(34, 69), 5.5, 3.2);   // joues
-        dc.DrawEllipse(B("#F43F5E", -0.6), null, new Point(66, 69), 5.5, 3.2);
+        if (a.Hair is not ("bald" or "buzz")) dc.DrawGeometry(B(a.Skin, 0.1), null, G("M 24,50 Q 50,40 76,50 Q 50,46 24,52 Z"));   // ombre de la frange
+        if (a.Blush)
+        {
+            dc.DrawEllipse(B("#F43F5E", -0.6), null, new Point(34, 69), 5.5, 3.2);   // joues
+            dc.DrawEllipse(B("#F43F5E", -0.6), null, new Point(66, 69), 5.5, 3.2);
+        }
         DrawEyes(dc, a);
-        dc.DrawGeometry(null, L(a.Skin, 1.5), G("M 49,63 Q 51,66 49.5,67.5"));   // nez
+        switch (a.Nose)
+        {
+            case "round": dc.DrawEllipse(B(a.Skin, 0.14), null, new Point(50, 65.5), 3, 2.4); break;
+            case "pointy": dc.DrawGeometry(null, L(a.Skin, 1.5), G("M 50,59 L 53,66 L 49,67")); break;
+            case "none": break;
+            default: dc.DrawGeometry(null, L(a.Skin, 1.5), G("M 49,63 Q 51,66 49.5,67.5")); break;
+        }
+        DrawBeard(dc, a);
         DrawMouth(dc, a.Mouth);
         DrawHairFront(dc, a);
         DrawFace(dc, a);
@@ -411,6 +438,17 @@ public sealed class AvatarView : FrameworkElement
                 case "happy":
                     dc.DrawGeometry(null, P(Ink, 2.5), G(FormattableString.Invariant($"M {x - 5},60 Q {x},53 {x + 5},60")));
                     break;
+                case "dots":
+                    dc.DrawEllipse(B("#0B0A0F"), null, new Point(x, 58.5), 2.6, 3.2);
+                    dc.DrawEllipse(B("#FFFFFF"), null, new Point(x + 0.9, 57.4), 0.8, 0.8);
+                    break;
+                case "big":
+                    dc.DrawEllipse(B("#FFFFFF"), P(Ink, 1.2), new Point(x, 58), 6, 7);
+                    dc.DrawEllipse(V(a.EyeColor, -0.1), null, new Point(x + 0.4, 59), 4.4, 5.2);
+                    dc.DrawEllipse(B("#0B0A0F"), null, new Point(x + 0.4, 59.4), 2.3, 2.8);
+                    dc.DrawEllipse(B("#FFFFFF"), null, new Point(x + 2, 56.6), 1.6, 1.6);
+                    dc.DrawEllipse(B("#FFFFFF"), null, new Point(x - 1.4, 61.6), 0.8, 0.8);
+                    break;
                 case "sleepy":
                 case "closed":
                     dc.DrawGeometry(null, P(Ink, 2.4), G(FormattableString.Invariant($"M {x - 5},58 Q {x},62 {x + 5},58")));
@@ -423,11 +461,27 @@ public sealed class AvatarView : FrameworkElement
                     if (style == "sleepy") dc.DrawRectangle(B(a.Skin), null, new Rect(x - 6, 51.5, 12, 5));
                     break;
             }
+            // Cils (coin extérieur).
+            if (a.Lashes && style is "round" or "big" or "sharp" or "dots")
+            {
+                double ox = left ? x - 4.6 : x + 4.6, dir = left ? -1 : 1;
+                dc.DrawLine(P(Ink, 1.3), new Point(ox, 55), new Point(ox + dir * 2.6, 53));
+                dc.DrawLine(P(Ink, 1.3), new Point(ox - dir * 1.4, 53.6), new Point(ox, 51.4));
+            }
             // Sourcils.
+            if (a.Brows == "none") continue;
+            var pen = a.Brows switch
+            {
+                "thick" => P(a.Hair == "bald" ? a.Skin : a.HairColor, 3.4, a.Hair == "bald" ? 0.35 : 0.1),
+                "thin" => P(a.Hair == "bald" ? a.Skin : a.HairColor, 1.3, a.Hair == "bald" ? 0.35 : 0.1),
+                _ => brow,
+            };
             if (style == "sharp")
-                dc.DrawLine(brow, new Point(x - 5.5, left ? 49 : 51.5), new Point(x + 5.5, left ? 51.5 : 49));
+                dc.DrawLine(pen, new Point(x - 5.5, left ? 49 : 51.5), new Point(x + 5.5, left ? 51.5 : 49));
+            else if (a.Brows == "arched")
+                dc.DrawGeometry(null, pen, G(FormattableString.Invariant($"M {x - 5},51 Q {x - 1},45.5 {x + 5},50")));
             else
-                dc.DrawGeometry(null, brow, G(FormattableString.Invariant($"M {x - 5},50.5 Q {x},48 {x + 5},50.5")));
+                dc.DrawGeometry(null, pen, G(FormattableString.Invariant($"M {x - 5},50.5 Q {x},48 {x + 5},50.5")));
         }
     }
 
@@ -441,6 +495,13 @@ public sealed class AvatarView : FrameworkElement
                 break;
             case "neutral":
                 dc.DrawLine(P(Ink, 2), new Point(45, 74), new Point(55, 74));
+                break;
+            case "smirk":
+                dc.DrawGeometry(null, P(Ink, 2), G("M 44,73.5 Q 50,75 57,70"));
+                break;
+            case "teeth":
+                dc.DrawGeometry(B("#FFFFFF"), P(Ink, 1.6), G("M 43,70.5 Q 50,79 57,70.5 Z"));
+                dc.DrawLine(P("#D6D3D1", 0.8), new Point(50, 71), new Point(50, 74.5));
                 break;
             case "open":
                 dc.DrawEllipse(B("#7F1D1D"), P(Ink, 1.4), new Point(50, 74), 4, 5);
@@ -472,6 +533,45 @@ public sealed class AvatarView : FrameworkElement
                     dc.DrawEllipse(R(a.HairColor), line, new Point(x, y), 9, 9);
                 break;
             case "afro": dc.DrawEllipse(R(a.HairColor), line, new Point(50, 46), 42, 36); break;
+            case "wavy": dc.DrawGeometry(hair, line, G("M 19,52 Q 16,30 50,27 Q 84,30 81,52 Q 86,64 80,74 Q 88,84 80,94 Q 66,100 50,98 Q 34,100 20,94 Q 12,84 20,74 Q 14,64 19,52 Z")); break;
+            case "braids":
+                foreach (double bx in new[] { 20.0, 80.0 })
+                    for (int i = 0; i < 4; i++)
+                        dc.DrawEllipse(R(a.HairColor), line, new Point(bx, 66 + i * 9), 5.5 - i * 0.4, 5.5 - i * 0.4);
+                dc.DrawEllipse(B("#E5484D"), null, new Point(20, 101), 3, 2);
+                dc.DrawEllipse(B("#E5484D"), null, new Point(80, 101), 3, 2);
+                break;
+            case "pigtails":
+                dc.DrawEllipse(R(a.HairColor), line, new Point(14, 44), 11, 13);
+                dc.DrawEllipse(R(a.HairColor), line, new Point(86, 44), 11, 13);
+                dc.DrawEllipse(B("#EC4899"), null, new Point(22, 40), 3, 3);
+                dc.DrawEllipse(B("#EC4899"), null, new Point(78, 40), 3, 3);
+                break;
+        }
+    }
+
+    private static void DrawBeard(DrawingContext dc, AvatarData a)
+    {
+        if (a.Beard.Length == 0) return;
+        string hc = a.Hair == "bald" ? "#3B2A20" : a.HairColor;
+        switch (a.Beard)
+        {
+            case "stubble":
+                dc.PushOpacity(0.35);
+                dc.DrawGeometry(B(hc), null, G("M 23,66 Q 26,86 50,88 Q 74,86 77,66 Q 70,80 50,81 Q 30,80 23,66 Z"));
+                dc.DrawGeometry(B(hc), null, G("M 42,69 Q 50,67 58,69 L 57,71 Q 50,70 43,71 Z"));
+                dc.Pop();
+                break;
+            case "short":
+                dc.DrawGeometry(V(hc), L(hc, 1.3), G("M 22,62 Q 24,88 50,90 Q 76,88 78,62 Q 72,78 60,78 Q 56,72 50,72 Q 44,72 40,78 Q 28,78 22,62 Z"));
+                break;
+            case "goatee":
+                dc.DrawGeometry(V(hc), L(hc, 1.2), G("M 44,79 Q 50,77 56,79 Q 56,88 50,90 Q 44,88 44,79 Z"));
+                dc.DrawGeometry(V(hc), null, G("M 43,70 Q 50,67 57,70 L 56,72 Q 50,70 44,72 Z"));
+                break;
+            case "full":
+                dc.DrawGeometry(V(hc), L(hc, 1.4), G("M 20,58 Q 18,94 50,98 Q 82,94 80,58 Q 74,76 62,77 Q 57,70 50,70 Q 43,70 38,77 Q 26,76 20,58 Z"));
+                break;
         }
     }
 
@@ -499,6 +599,15 @@ public sealed class AvatarView : FrameworkElement
                 break;
             case "afro":
                 dc.DrawGeometry(hair, line, G("M 21,52 Q 20,26 50,24 Q 80,26 79,52 Q 66,40 50,42 Q 34,40 21,52 Z"));
+                break;
+            case "buzz":
+                dc.PushOpacity(0.75);
+                dc.DrawGeometry(hair, null, G("M 21,52 Q 20,28 50,28 Q 80,28 79,52 Q 74,38 50,37 Q 26,38 21,52 Z"));
+                dc.Pop();
+                break;
+            case "wavy":
+                dc.DrawGeometry(hair, line, G("M 20,56 Q 18,28 50,27 Q 82,28 80,56 Q 74,44 66,46 Q 60,38 52,44 Q 44,38 36,45 Q 28,42 20,56 Z"));
+                dc.DrawGeometry(null, shine, G("M 33,34 Q 42,30 52,30"));
                 break;
             case "side":
                 dc.DrawGeometry(hair, line, G("M 20,56 Q 17,27 50,26 Q 83,27 80,54 Q 76,40 64,36 Q 46,44 30,40 Q 24,46 20,56 Z"));

@@ -289,10 +289,28 @@
                                     <TextBlock Text="Ma classe" VerticalAlignment="Center" />
                                 </StackPanel>
                             </RadioButton>
+                            <RadioButton x:Name="NavShop" Style="{StaticResource NavButton}" Checked="Nav_Checked">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE719;" FontFamily="{StaticResource IconFont}" FontSize="16" Width="28" VerticalAlignment="Center" />
+                                    <TextBlock Text="Boutique" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </RadioButton>
+                            <RadioButton x:Name="NavProfile" Style="{StaticResource NavButton}" Checked="Nav_Checked">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE77B;" FontFamily="{StaticResource IconFont}" FontSize="16" Width="28" VerticalAlignment="Center" />
+                                    <TextBlock Text="Mon profil" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </RadioButton>
                             <RadioButton x:Name="NavHouse" Style="{StaticResource NavButton}" Checked="Nav_Checked">
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock Text="&#xE80F;" FontFamily="{StaticResource IconFont}" FontSize="16" Width="28" VerticalAlignment="Center" />
                                     <TextBlock Text="Ma maison" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </RadioButton>
+                            <RadioButton x:Name="NavVillage" Style="{StaticResource NavButton}" Checked="Nav_Checked">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE707;" FontFamily="{StaticResource IconFont}" FontSize="16" Width="28" VerticalAlignment="Center" />
+                                    <TextBlock Text="Village" VerticalAlignment="Center" />
                                 </StackPanel>
                             </RadioButton>
                             <TextBlock Text="IA" Style="{StaticResource NavHeader}" />
@@ -613,6 +631,60 @@
                         <WrapPanel x:Name="HouseTabs" Grid.Row="1" Margin="0,16,0,8" />
                         <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                             <Border x:Name="HouseContent" Margin="0,4,10,10" />
+                        </ScrollViewer>
+                    </Grid>
+
+                    <!-- ========== PAGE BOUTIQUE (construite dans MainWindow.Class.cs / MainWindow.House.cs) ========== -->
+                    <Grid x:Name="ShopPage" Visibility="Collapsed">
+                        <Grid.RenderTransform>
+                            <TranslateTransform />
+                        </Grid.RenderTransform>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition />
+                        </Grid.RowDefinitions>
+                        <StackPanel Margin="0,0,0,14">
+                            <TextBlock Text="Boutique" Style="{StaticResource PageTitle}" />
+                            <TextBlock Text="Dépense tes points : cosmétiques pour ton perso, meubles et décos pour ta maison." Style="{StaticResource PageSubtitle}" />
+                        </StackPanel>
+                        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                            <Border x:Name="ShopContent" Margin="0,4,10,10" />
+                        </ScrollViewer>
+                    </Grid>
+
+                    <!-- ========== PAGE MON PROFIL (construite dans MainWindow.Class.cs / MainWindow.House.cs) ========== -->
+                    <Grid x:Name="ProfilePage" Visibility="Collapsed">
+                        <Grid.RenderTransform>
+                            <TranslateTransform />
+                        </Grid.RenderTransform>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition />
+                        </Grid.RowDefinitions>
+                        <StackPanel Margin="0,0,0,14">
+                            <TextBlock Text="Mon profil" Style="{StaticResource PageTitle}" />
+                            <TextBlock Text="Ton perso, ta vie privée et tes PC." Style="{StaticResource PageSubtitle}" />
+                        </StackPanel>
+                        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                            <Border x:Name="ProfileContent" Margin="0,4,10,10" />
+                        </ScrollViewer>
+                    </Grid>
+
+                    <!-- ========== PAGE VILLAGE (construite dans MainWindow.Class.cs / MainWindow.House.cs) ========== -->
+                    <Grid x:Name="VillagePage" Visibility="Collapsed">
+                        <Grid.RenderTransform>
+                            <TranslateTransform />
+                        </Grid.RenderTransform>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition />
+                        </Grid.RowDefinitions>
+                        <StackPanel Margin="0,0,0,14">
+                            <TextBlock Text="Village" Style="{StaticResource PageTitle}" />
+                            <TextBlock Text="Les maisons de ta classe : clique sur une maison pour entrer et te balader dedans." Style="{StaticResource PageSubtitle}" />
+                        </StackPanel>
+                        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                            <Border x:Name="VillageContent" Margin="0,4,10,10" />
                         </ScrollViewer>
                     </Grid>
 
@@ -2601,7 +2673,7 @@
                             <TranslateTransform />
                         </Grid.RenderTransform>
                         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                            <StackPanel Margin="0,0,10,0">
+                            <StackPanel x:Name="SettingsStack" Margin="0,0,10,0">
                                 <TextBlock Text="Paramètres" Style="{StaticResource PageTitle}" />
                                 <TextBlock Text="L'apparence de l'appli et tes raccourcis clavier." Style="{StaticResource PageSubtitle}" />
 
