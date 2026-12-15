@@ -35,6 +35,9 @@ public sealed class BigPictureWindow : Window
     private BigPictureSettings S => _app.Config.BigPicture;
 
     private List<BpItem> _items = new();
+
+    /// <summary>Dernière liste trouvée, gardée pour la session : le mode Big Picture se rouvre instantanément (on revérifie derrière).</summary>
+    private static List<BpItem>? s_lastItems;
     private string _tab = HomeTab;
     private readonly Dictionary<string, Button> _tabButtons = new();
     private readonly StackPanel _tabStrip = new() { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
@@ -269,6 +272,7 @@ public sealed class BigPictureWindow : Window
         Loaded += async (_, _) =>
         {
             StartGlow();
+            if (s_lastItems != null) _items = s_lastItems;   // affichage immédiat, puis nouvelle recherche en arrière-plan
             ShowTab(HomeTab);
             await RescanAsync(announce: false);
             _watcher = new AppCatalog.Watcher();
@@ -442,7 +446,11 @@ public sealed class BigPictureWindow : Window
                 else if (!firstTime && !known.Contains(item.Id)) { item.IsNew = true; fresh.Add(item); }
             }
             settings.Known = found.Select(i => i.Id).ToList();
+            // Rien n'a changé (cas le plus courant) : on ne redessine pas la page (pas de saut ni de calcul inutile).
+            static string Signature(IEnumerable<BpItem> list) => string.Join("|", list.Select(i => i.Id + ":" + i.Category + ":" + i.Name));
+            bool same = Signature(found) == Signature(_items);
             _items = found;
+            s_lastItems = found;
             _app.ScheduleSave();
 
             if (announce && fresh.Count > 0)
@@ -451,7 +459,8 @@ public sealed class BigPictureWindow : Window
                 Toast(fresh.Count == 1 ? $"Nouveau : « {first.Name} » rangé dans {first.Category}" : $"{fresh.Count} nouveautés détectées et rangées");
             }
             else if (fresh.Count > 0) Toast(fresh.Count == 1 ? $"Nouveau depuis la dernière fois : « {fresh[0].Name} »" : $"{fresh.Count} nouveautés depuis la dernière fois");
-            ShowTab(_tab, keepFocus: true);
+            // (pas pendant qu'une page du launcher est affichée : on ne la referme pas sous les doigts de l'utilisateur)
+            if ((!same || fresh.Count > 0) && _hostedPage == null) ShowTab(_tab, keepFocus: true);
         }
         finally { _scanning = false; }
     }

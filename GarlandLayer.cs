@@ -106,6 +106,19 @@ public sealed class GarlandLayer : FrameworkElement
     }
 
     private static readonly Dictionary<Color, Brush> GlowCache = new();
+    private static readonly Dictionary<(Color, int), Brush> BulbCache = new();
+
+    /// <summary>Couleur de l'ampoule selon sa luminosité (20 niveaux gardés en mémoire : rien de neuf à créer à chaque image).</summary>
+    private static Brush BulbBrush(Color color, double light)
+    {
+        int level = (int)Math.Round(Math.Clamp(light, 0, 1) * 20);
+        if (BulbCache.TryGetValue((color, level), out var brush)) return brush;
+        double k = 0.45 + 0.55 * (level / 20.0);
+        var b = new SolidColorBrush(Color.FromRgb((byte)(color.R * k), (byte)(color.G * k), (byte)(color.B * k)));
+        b.Freeze();
+        BulbCache[(color, level)] = b;
+        return b;
+    }
 
     private static void DrawBulb(DrawingContext dc, Point p, Color color, double light)
     {
@@ -126,9 +139,7 @@ public sealed class GarlandLayer : FrameworkElement
         }
         // culot + ampoule en goutte
         dc.DrawRectangle(ThemeArt.Solid("#3F3F46"), null, new Rect(p.X - 2.2, p.Y - 3, 4.4, 4));
-        double k = 0.45 + 0.55 * light;
-        var bulb = new SolidColorBrush(Color.FromRgb((byte)(color.R * k), (byte)(color.G * k), (byte)(color.B * k)));
-        bulb.Freeze();
+        var bulb = BulbBrush(color, light);
         dc.DrawEllipse(bulb, null, new Point(p.X, p.Y + 5), 3.6, 5.2);
         if (on) dc.DrawEllipse(ThemeArt.Solid("#FFFFFF", 0.7), null, new Point(p.X - 1.1, p.Y + 3.4), 1, 1.6);
     }

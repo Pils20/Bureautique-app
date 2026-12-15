@@ -1044,7 +1044,9 @@ public partial class MainWindow : Window
     /// <summary>On ne mesure le PC que quand l'accueil est affiché (inutile de consommer sinon).</summary>
     private void UpdateHomeTimer()
     {
-        bool on = IsVisible && !GameWatch.InGame && (HomePage.Visibility == Visibility.Visible || MonitoringPage.Visibility == Visibility.Visible);
+        // Fenêtre visible, ou page prêtée au mode Big Picture (la fenêtre est alors cachée mais la page est à l'écran).
+        bool shown = IsVisible || (_hostedNav != null && (_hostedNav == NavHome || _hostedNav == NavMonitoring));
+        bool on = shown && !GameWatch.InGame && (HomePage.Visibility == Visibility.Visible || MonitoringPage.Visibility == Visibility.Visible);
         if (on && !_homeTimer.IsEnabled)
         {
             _homeTimer.Start();
