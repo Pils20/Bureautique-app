@@ -549,12 +549,13 @@ public sealed class BigPictureWindow : Window
         else if (tab == LauncherTab) BuildLauncher();
         else BuildCategory(tab);
 
-        if (!keepFocus) _scroll.ScrollToTop();
+        if (!keepFocus) { SmoothScroll.Stop(_scroll); _scroll.ScrollToTop(); }
         UpdateHints();
         if (!keepFocus) FadeIn(_page);
         if (focusKey != null)
             Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
             {
+                SmoothScroll.Stop(_scroll);
                 _scroll.ScrollToVerticalOffset(offset);
                 var same = FindTiles(_page).FirstOrDefault(b => FocusKey(b) == focusKey) ?? FindTiles(_page).FirstOrDefault();
                 same?.Focus();
@@ -1395,7 +1396,7 @@ public sealed class BigPictureWindow : Window
             case PadButton.Y: OptionsForFocused(); break;
             case PadButton.LB: if (!_overlay.IsVisible) SwitchTab(-1); break;
             case PadButton.RB: if (!_overlay.IsVisible) SwitchTab(1); break;
-            case PadButton.LT: _scroll.ScrollToTop(); FocusFirstTile(); break;
+            case PadButton.LT: SmoothScroll.Stop(_scroll); _scroll.ScrollToTop(); FocusFirstTile(); break;
             case PadButton.RT: _scroll.ScrollToBottom(); break;
             case PadButton.ScrollUp: ScrollBy(-60); break;
             case PadButton.ScrollDown: ScrollBy(60); break;
@@ -1483,7 +1484,7 @@ public sealed class BigPictureWindow : Window
             if (d is ScrollViewer sv && sv.ScrollableHeight > 0 && sv != _scroll) { viewer = sv; break; }
         if (viewer == null && _hostedPage != null) viewer = FindScrollViewer(_hostedPage);
         viewer ??= _scroll;
-        viewer.ScrollToVerticalOffset(viewer.VerticalOffset + delta);
+        SmoothScroll.ScrollBy(viewer, delta);   // glisse en douceur au lieu de sauter
     }
 
     private static ScrollViewer? FindScrollViewer(DependencyObject parent)

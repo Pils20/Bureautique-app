@@ -43,8 +43,11 @@ public sealed class CharacterEditorWindow : Window
         Height = 680;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         WindowStyle = WindowStyle.None;
-        AllowsTransparency = true;
-        Background = Brushes.Transparent;
+        // Fenêtre opaque (pas de AllowsTransparency) : une fenêtre transparente redessinée en continu oblige
+        // la carte graphique à recopier l'image à chaque frame, ce qui faisait planter l'affichage de Chrome
+        // et des autres applis sur le PC portable (double carte graphique). Coins arrondis via Windows 11.
+        Background = new SolidColorBrush(Color.FromRgb(0x14, 0x14, 0x18));
+        SourceInitialized += (_, _) => RoundCorners();
         ResizeMode = ResizeMode.NoResize;
         Foreground = (Brush)FindResource("TextBrush");
         FontFamily = (FontFamily)FindResource("TitleFont");
@@ -123,11 +126,15 @@ public sealed class CharacterEditorWindow : Window
         _code.Text = S.ClassCode;
         BuildOptions();
 
-        // Animation de l'aperçu (respiration, marche).
+        // Animation de l'aperçu (respiration, marche), limitée à 30 images/s : largement assez,
+        // et ça évite de redessiner 165 fois par seconde sur un écran 165 Hz.
         var clock = System.Diagnostics.Stopwatch.StartNew();
+        double lastFrame = -1;
         EventHandler frameTick = (_, _) =>
         {
             double t = clock.Elapsed.TotalSeconds;
+            if (t - lastFrame < 1 / 30.0 || WindowState == WindowState.Minimized) return;
+            lastFrame = t;
             _preview.Time = t;
             _preview.Walking = _walk;
             _preview.Walk = _walk ? t * 7 : 0;
@@ -278,4 +285,19 @@ public sealed class CharacterEditorWindow : Window
         Saved = true;
         Close();
     }
+
+    // Coins arrondis de Windows 11 (sans effet sur Windows 10, où la fenêtre reste carrée).
+    private void RoundCorners()
+    {
+        try
+        {
+            var hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+            int round = 2;   // DWMWCP_ROUND
+            DwmSetWindowAttribute(hwnd, 33, ref round, sizeof(int));   // DWMWA_WINDOW_CORNER_PREFERENCE
+        }
+        catch { }
+    }
+
+    [System.Runtime.InteropServices.DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
 }

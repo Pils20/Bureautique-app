@@ -125,6 +125,7 @@ public sealed class AppController
             ToastWindow.Notify("La mise à jour n'a pas pu être installée : l'ancienne version a été relancée.");
 
         PreferDedicatedGpu();
+        SmoothScroll.Install();  // défilement fluide à la molette dans toutes les pages
         WorkTracker.Start();   // temps de travail « Ma classe » (même fenêtre fermée)
         // Fenêtres externes de l'autoclicker laissées ouvertes : elles reviennent au même endroit.
         if (Config.AutoClick.PanelMouseOpen) ShowAutoClickPanel(mouse: true);
