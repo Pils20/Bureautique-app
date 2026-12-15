@@ -52,7 +52,21 @@ public sealed class AppController
     public AppController(bool startHidden)
     {
         Config = AppConfig.Load();
+        if (!Config.UiRedesignDone)
+        {
+            // Nouvelle interface : l'ancien violet par défaut devient le rouge. Une couleur choisie à la main est gardée.
+            if (Config.Appearance.Accent.Equals("#8B5CF6", StringComparison.OrdinalIgnoreCase)) Config.Appearance.Accent = "#E5484D";
+            Config.UiRedesignDone = true;
+        }
         ThemeManager.Lightweight = AppModes.IsPerformance(Config.PerfMode);
+        AutoClicker.Settings = Config.AutoClick;
+        AutoClicker.Refresh();   // pose les crochets seulement si l'autoclicker est activé
+        if (Config.ClipboardHistoryOn) PcTools.ClipboardWatcher.Start();
+        GameWatch.Changed += UpdateBackgroundMode;
+        GameWatch.Changed += ApplyGameProfile;        // avant le plan automatique : un profil avec son propre plan passe devant
+        GameWatch.Changed += SwitchPowerPlanForGame;
+        GameWatch.PlayingSecond += CountPlayTime;
+        GameWatch.Start();
         ThemeManager.Apply(Config.Appearance);
 
         _saveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
@@ -62,6 +76,7 @@ public sealed class AppController
         InteractiveWidgets.App = this;
         RestoreWidgets();
         InitCrosshair();
+        if (Config.PendingProfileRestore != null) RestoreGameProfile();   // l'appli s'était arrêtée en pleine partie
 
         _hotkeys.Pressed += OnHotkey;
         RegisterHotkeys();
@@ -174,9 +189,131 @@ public sealed class AppController
         trim.Start();
     }
 
-    /// <summary>Mode économie quand la fenêtre est fermée (sauf si l'overlay FPS tourne, pour qu'il reste précis).</summary>
-    private void UpdateBackgroundMode() =>
-        PowerSaver.SetBackground(_window == null && !Config.Overlay.Enabled);
+    // =====================================================================
+    //  Profils par jeu + temps de jeu
+    // =====================================================================
+
+    private PcTools.GameProfile? _activeProfile;
+    private int _playSecondsUnsaved;
+
+    /// <summary>Un jeu avec un profil passe en plein écran : on applique ses réglages (et on retient ceux d'avant).</summary>
+    private void ApplyGameProfile()
+    {
+        string? process = GameWatch.GameProcess;
+        var profile = process == null ? null
+            : Config.GameProfiles.FirstOrDefault(p => p.Enabled && p.Process.Equals(process, StringComparison.OrdinalIgnoreCase));
+        if (profile == _activeProfile) return;
+        RestoreGameProfile();
+        if (profile == null) return;
+        _activeProfile = profile;
+        var restore = new ProfileRestore();
+
+        try
+        {
+            string device = DisplayManager.GetMonitors().FirstOrDefault(m => m.IsPrimary)?.DeviceName ?? "";
+
+            if (profile.CrosshairId.Length > 0)
+            {
+                var style = CrosshairPresets.BuiltIn.Concat(Config.Crosshair.Custom).FirstOrDefault(c => c.Id == profile.CrosshairId);
+                if (style != null)
+                {
+                    restore.Crosshair = Config.Crosshair.Current.Clone();
+                    SetCrosshair(style);
+                }
+            }
+
+            // Fréquence : pas sur les PC à deux cartes graphiques (risque de figer l'affichage).
+            if (profile.Hz > 0 && device.Length > 0 && !GpuVendor.IsHybrid && DisplayManager.GetCurrentMode(device) is DisplayMode current
+                && current.Frequency != profile.Hz)
+            {
+                var target = current with { Frequency = profile.Hz };
+                if (DisplayManager.GetModes(device).Contains(target) && DisplayManager.Commit(device, target))
+                {
+                    restore.ModeDevice = device;
+                    (restore.ModeWidth, restore.ModeHeight, restore.ModeHz) = (current.Width, current.Height, current.Frequency);
+                }
+            }
+
+            if (profile.ColorPreset.Length > 0 && device.Length > 0 && ColorPresets.All.TryGetValue(profile.ColorPreset, out var colors))
+            {
+                restore.ColorsDevice = device;
+                restore.Colors = Config.GetColors(device).Clone();
+                ApplyColors(device, colors);
+            }
+
+            if (Guid.TryParse(profile.PowerPlan, out var plan))
+            {
+                restore.PowerPlan = PcTools.PowerPlans.Active().ToString();
+                PcTools.PowerPlans.SetActive(plan);
+            }
+            ToastWindow.Notify($"Profil « {profile.Name} » appliqué");
+        }
+        catch { /* un réglage refusé ne doit pas empêcher le reste */ }
+
+        // Enregistré tout de suite (pas dans 0,5 s) : si l'appli plante en jeu, on saura quoi remettre.
+        Config.PendingProfileRestore = restore;
+        Config.Save();
+    }
+
+    /// <summary>On quitte le jeu (ou on relance l'appli après un plantage en jeu) : tout revient comme avant.</summary>
+    private void RestoreGameProfile()
+    {
+        var r = Config.PendingProfileRestore;
+        _activeProfile = null;
+        if (r == null) return;
+        try
+        {
+            if (r.Crosshair != null) SetCrosshair(r.Crosshair);
+            if (r.ModeDevice != null) DisplayManager.Commit(r.ModeDevice, new DisplayMode(r.ModeWidth, r.ModeHeight, r.ModeHz));
+            if (r.ColorsDevice != null && r.Colors != null) ApplyColors(r.ColorsDevice, r.Colors);
+            if (Guid.TryParse(r.PowerPlan, out var plan)) PcTools.PowerPlans.SetActive(plan);
+        }
+        catch { }
+        Config.PendingProfileRestore = null;
+        Config.Save();
+    }
+
+    /// <summary>Temps de jeu : +1 s par seconde en plein écran (enregistré toutes les 30 s pour ménager le disque).</summary>
+    private void CountPlayTime(string process)
+    {
+        string key = process.ToLowerInvariant();
+        Config.PlayTime[key] = Config.PlayTime.GetValueOrDefault(key) + 1;
+        if (++_playSecondsUnsaved >= 30) { _playSecondsUnsaved = 0; ScheduleSave(); }
+    }
+
+    private Guid? _planBeforeGame;
+
+    /// <summary>Optimisation PC → « Changer de plan pendant les jeux » : plan choisi en jeu, plan d'avant au retour.</summary>
+    private void SwitchPowerPlanForGame()
+    {
+        try
+        {
+            if (GameWatch.InGame && _activeProfile?.PowerPlan.Length > 0) return;   // le profil du jeu gère le plan
+            if (GameWatch.InGame && Config.PowerGameAuto && Guid.TryParse(Config.PowerGamePlan, out var plan))
+            {
+                var current = PcTools.PowerPlans.Active();
+                if (current == plan) return;
+                _planBeforeGame = current;
+                PcTools.PowerPlans.SetActive(plan);
+            }
+            else if (!GameWatch.InGame && _planBeforeGame is Guid before)
+            {
+                PcTools.PowerPlans.SetActive(before);
+                _planBeforeGame = null;
+            }
+        }
+        catch { /* plans indisponibles : sans importance */ }
+    }
+
+    /// <summary>
+    /// Mode économie (priorité basse + mode efficacité de Windows) quand la fenêtre est fermée OU qu'un jeu
+    /// est au premier plan. Sauf si l'overlay FPS ou l'autoclicker sont actifs : ils doivent rester précis.
+    /// </summary>
+    public void UpdateBackgroundMode()
+    {
+        bool precise = Config.Overlay.Enabled || Config.AutoClick.MouseOn || Config.AutoClick.KeyOn;
+        PowerSaver.SetBackground((_window == null || GameWatch.InGame) && !precise);
+    }
 
     public void OnMainWindowHidden()
     {
@@ -190,6 +327,9 @@ public sealed class AppController
     public void Quit()
     {
         IsQuitting = true;
+        AutoClicker.StopAll();
+        if (_planBeforeGame is Guid plan) PcTools.PowerPlans.SetActive(plan);   // on remet le plan d'avant le jeu
+        RestoreGameProfile();
         _saveTimer.Stop();
         Config.Save();
         _tray.Visible = false;
@@ -675,6 +815,15 @@ public sealed class AppController
                     ToastWindow.Notify(WidgetsHidden ? "Widgets masqués" : "Widgets affichés");
                 break;
 
+            case HotkeyAction.Screenshot:
+                var shot = PcTools.ScreenCapture.CapturePrimary();
+                ToastWindow.Notify(shot != null ? "Capture enregistrée et copiée" : "Capture impossible");
+                break;
+
+            case HotkeyAction.SaveReplay:
+                PcTools.ScreenCapture.SaveReplay();
+                break;
+
             case HotkeyAction.ToggleFpsOverlay:
                 SetFpsOverlayEnabled(!Config.Overlay.Enabled);
                 ToastWindow.Notify(Config.Overlay.Enabled ? "Overlay FPS affiché" : "Overlay FPS masqué");
@@ -910,7 +1059,7 @@ public sealed class AppController
         }
     }
 
-    private void ScheduleSave()
+    public void ScheduleSave()
     {
         _saveTimer.Stop();
         _saveTimer.Start();

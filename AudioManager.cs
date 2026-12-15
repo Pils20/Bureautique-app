@@ -24,20 +24,25 @@ public static class AudioManager
 
     // ---------------- Sorties audio ----------------
 
-    public static List<AudioDevice> GetOutputDevices()
+    public static List<AudioDevice> GetOutputDevices() => GetDevices(EDataFlow.Render);
+
+    /// <summary>Micros (entrées audio) actifs.</summary>
+    public static List<AudioDevice> GetInputDevices() => GetDevices(EDataFlow.Capture);
+
+    private static List<AudioDevice> GetDevices(EDataFlow flow)
     {
         var result = new List<AudioDevice>();
         var enumerator = CreateEnumerator();
         try
         {
             string? defaultId = null;
-            if (enumerator.GetDefaultAudioEndpoint(EDataFlow.Render, ERole.Multimedia, out var def) == 0)
+            if (enumerator.GetDefaultAudioEndpoint(flow, ERole.Multimedia, out var def) == 0)
             {
                 def.GetId(out defaultId);
                 Marshal.ReleaseComObject(def);
             }
 
-            enumerator.EnumAudioEndpoints(EDataFlow.Render, DEVICE_STATE_ACTIVE, out var collection);
+            enumerator.EnumAudioEndpoints(flow, DEVICE_STATE_ACTIVE, out var collection);
             collection.GetCount(out int count);
             for (int i = 0; i < count; i++)
             {
@@ -45,7 +50,7 @@ public static class AudioManager
                 try
                 {
                     device.GetId(out string id);
-                    result.Add(new AudioDevice(id, FriendlyName(device) ?? "Sortie audio", id == defaultId));
+                    result.Add(new AudioDevice(id, FriendlyName(device) ?? (flow == EDataFlow.Capture ? "Micro" : "Sortie audio"), id == defaultId));
                 }
                 finally
                 {
@@ -121,6 +126,29 @@ public static class AudioManager
             return true;
         });
     }
+
+    // ---------------- Micro ----------------
+
+    public static (float Volume, bool Muted)? GetMic() => WithEndpointVolume(v =>
+    {
+        v.GetMasterVolumeLevelScalar(out float level);
+        v.GetMute(out bool muted);
+        return ((float, bool)?)(level, muted);
+    }, EDataFlow.Capture);
+
+    public static void SetMicMute(bool muted) => WithEndpointVolume(v =>
+    {
+        var ctx = EventContext;
+        v.SetMute(muted, ref ctx);
+        return true;
+    }, EDataFlow.Capture);
+
+    public static void SetMicVolume(float volume) => WithEndpointVolume(v =>
+    {
+        var ctx = EventContext;
+        v.SetMasterVolumeLevelScalar(Math.Clamp(volume, 0f, 1f), ref ctx);
+        return true;
+    }, EDataFlow.Capture);
 
     // ---------------- Volume par appli ----------------
 
@@ -249,12 +277,12 @@ public static class AudioManager
 
     // ---------------- Outils ----------------
 
-    private static T? WithEndpointVolume<T>(Func<IAudioEndpointVolume, T> action)
+    private static T? WithEndpointVolume<T>(Func<IAudioEndpointVolume, T> action, EDataFlow flow = EDataFlow.Render)
     {
         var enumerator = CreateEnumerator();
         try
         {
-            if (enumerator.GetDefaultAudioEndpoint(EDataFlow.Render, ERole.Multimedia, out var device) != 0) return default;
+            if (enumerator.GetDefaultAudioEndpoint(flow, ERole.Multimedia, out var device) != 0) return default;
             try
             {
                 var iid = typeof(IAudioEndpointVolume).GUID;

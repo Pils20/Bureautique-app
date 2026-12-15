@@ -15,7 +15,9 @@ public enum HotkeyAction
     Frequency,       // Argument = "144"
     ColorPreset,     // Argument = clé du préréglage ("valorant"…)
     ConfirmDisplay,  // valide tout de suite un changement d'affichage en attente
-    ToggleFpsOverlay
+    ToggleFpsOverlay,
+    Screenshot,      // capture de l'écran principal (Outils → Captures)
+    SaveReplay       // « enregistrer les 30 dernières secondes » (Xbox Game Bar)
 }
 
 /// <summary>Un raccourci : une combinaison de touches → une action.</summary>
@@ -83,6 +85,8 @@ public static class HotkeyText
             HotkeyAction.ColorPreset => $"Couleurs : {ColorPresets.Label(b.Argument)}{screen}",
             HotkeyAction.ConfirmDisplay => "Valider le changement d'affichage",
             HotkeyAction.ToggleFpsOverlay => "Overlay FPS on / off",
+            HotkeyAction.Screenshot => "Capture d'écran",
+            HotkeyAction.SaveReplay => "Clip des 30 dernières secondes",
             _ => b.Action.ToString()
         };
     }
@@ -97,6 +101,8 @@ public static class HotkeyText
         HotkeyAction.ConfirmDisplay => "Valider le changement d'affichage",
         HotkeyAction.ToggleFpsOverlay => "Overlay FPS on / off",
         HotkeyAction.OpenApp => "Ouvrir l'appli",
+        HotkeyAction.Screenshot => "Capture d'écran",
+        HotkeyAction.SaveReplay => "Clip des 30 dernières secondes",
         _ => action.ToString()
     };
 }

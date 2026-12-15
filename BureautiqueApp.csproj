@@ -12,6 +12,11 @@
     <RootNamespace>BureautiqueApp</RootNamespace>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <NoWarn>$(NoWarn);SYSLIB1054;CA1416</NoWarn>
+    <!-- Fluidité : l'exe publié est précompilé (ReadyToRun) : pas de petites saccades la 1re fois qu'une animation tourne. -->
+    <PublishReadyToRun>true</PublishReadyToRun>
+    <!-- Numéro de version = date de compilation (ex. 2026.12.14) : change tout seul à chaque version publiée. -->
+    <Version>$([System.DateTime]::UtcNow.ToString("yyyy.M.d"))</Version>
+    <TieredPGO>true</TieredPGO>
 
     <!-- Optimisations : moins de mémoire et de processeur en tâche de fond. -->
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection> <!-- pas de thread de nettoyage permanent -->

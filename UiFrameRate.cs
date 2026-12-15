@@ -13,6 +13,9 @@ public static class UiFrameRate
     /// <summary>Vrai quand la fenêtre principale a le focus.</summary>
     public static bool Active { get; set; }
 
+    /// <summary>« Toujours fluide » (Paramètres → Apparence) : pleine vitesse même quand la fenêtre n'est pas active.</summary>
+    public static bool AlwaysSmooth { get; set; } = true;
+
     /// <summary>Temps minimal entre deux images pour les animations décoratives (particules des thèmes).</summary>
-    public static double MinInterval => Active ? 0 : 1 / 30.0;
+    public static double MinInterval => Active || AlwaysSmooth ? 0 : 1 / 30.0;
 }

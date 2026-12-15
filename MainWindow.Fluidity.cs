@@ -1,4 +1,5 @@
 using System;
+using System.Windows;
 using System.Windows.Media;
 
 namespace BureautiqueApp;
@@ -29,7 +30,9 @@ public partial class MainWindow
         else if (!want) StopUiFpsMeter();
 
         if (!want && UiFpsText != null)
-            UiFpsText.Text = $"Fluidité : jusqu'à {UiFrameRate.Max} images/s quand la fenêtre est active (selon la fréquence de ton écran), 30 images/s pour les décorations quand tu es sur autre chose.";
+            UiFpsText.Text = UiFrameRate.AlwaysSmooth
+                ? $"Fluidité : jusqu'à {UiFrameRate.Max} images/s (selon la fréquence de ton écran), même quand tu es sur une autre fenêtre."
+                : $"Fluidité : jusqu'à {UiFrameRate.Max} images/s quand la fenêtre est active, 30 images/s pour les décorations quand tu es sur autre chose.";
     }
 
     private void StopUiFpsMeter()
@@ -52,5 +55,27 @@ public partial class MainWindow
                          "Quand tu es sur autre chose, les décorations passent à 30 images/s.";
         _uiFrames = 0;
         _uiFpsStart = time;
+    }
+
+    private void AlwaysSmooth_Click(object sender, RoutedEventArgs e)
+    {
+        _app.Config.Appearance.AlwaysSmooth = AlwaysSmoothBox.IsChecked == true;
+        UiFrameRate.AlwaysSmooth = _app.Config.Appearance.AlwaysSmooth;
+        _app.ScheduleSave();
+        UpdateUiFpsMeter();
+    }
+
+    /// <summary>
+    /// Un jeu passe au premier plan (plein écran) : la fenêtre est cachée derrière, donc on met en pause
+    /// tout ce qui s'anime ou se rafraîchit (particules, fond animé, accueil). Tout reprend au retour.
+    /// </summary>
+    private void OnGameFocusChanged()
+    {
+        bool game = GameWatch.InGame;
+        ThemeParticles.Visibility = game ? Visibility.Hidden : Visibility.Visible;
+        ThemeGarland.Visibility = game ? Visibility.Hidden : Visibility.Visible;
+        if (game) _bgTimer.Stop();
+        else if (_bgFrames != null && _bgFrames.Count > 1) _bgTimer.Start();
+        UpdateHomeTimer();
     }
 }

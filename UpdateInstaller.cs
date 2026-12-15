@@ -49,6 +49,9 @@ public static class UpdateInstaller
             File.Delete(zip);
             if (!File.Exists(Path.Combine(newDir, PackagedExe))) throw new UpdateException("le fichier téléchargé est incomplet");
 
+            // Nouveautés affichées sur l'accueil après le redémarrage.
+            try { File.WriteAllLines(Path.Combine(AppConfig.Folder, "nouveautes.txt"), UpdateChecker.Changes); } catch { }
+
             string script = Path.Combine(work, "installer.ps1");
             File.WriteAllText(script, BuildScript(Environment.ProcessId, newDir, dir, exe, work), new UTF8Encoding(true));
             Process.Start(new ProcessStartInfo

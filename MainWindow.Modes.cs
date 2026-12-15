@@ -81,5 +81,6 @@ public partial class MainWindow
         }
         NavModesIcon.Text = AppModes.Icon(mode);
         NavModesText.Text = "Mode " + AppModes.Name(mode);
+        UpdateHomeMode();
     }
 }

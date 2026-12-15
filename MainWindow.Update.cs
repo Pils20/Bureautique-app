@@ -71,7 +71,7 @@ public partial class MainWindow
             else if (UpdateChecker.DownloadUrl == null) tip.Add("La nouvelle version se prépare sur GitHub, réessaie dans quelques minutes.");
         }
         if (UpdateChecker.LastCheck is DateTime last) tip.Add($"Vérifié à {last:HH:mm}");
-        tip.Add($"Version {UpdateChecker.ShortSha}");
+        tip.Add($"Version {UpdateChecker.Version} ({UpdateChecker.ShortSha})");
         UpdateStatusText.ToolTip = string.Join("\n", tip);
 
         // Bouton : Vérifier / Installer / progression.
@@ -96,7 +96,6 @@ public partial class MainWindow
         if (state == UpdateState.Checking)
         {
             var anim = new DoubleAnimation(0, 360, TimeSpan.FromSeconds(0.9)) { RepeatBehavior = RepeatBehavior.Forever };
-            Timeline.SetDesiredFrameRate(anim, 30);
             spin.BeginAnimation(RotateTransform.AngleProperty, anim);
         }
         else spin.BeginAnimation(RotateTransform.AngleProperty, null);

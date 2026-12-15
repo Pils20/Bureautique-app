@@ -37,6 +37,9 @@ internal static class Program
             typeof(System.Windows.Media.Animation.Timeline),
             new FrameworkPropertyMetadata { DefaultValue = UiFrameRate.Max });
 
+        // Moins de longues pauses du ramasse-miettes pendant les animations (évite les micro-saccades).
+        System.Runtime.GCSettings.LatencyMode = System.Runtime.GCLatencyMode.SustainedLowLatency;
+
         // L'interface (WPF). Elle ne s'arrête que quand on clique sur « Quitter ».
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         CrashGuard.Install(app);

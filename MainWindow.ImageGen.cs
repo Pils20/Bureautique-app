@@ -32,6 +32,8 @@ public partial class MainWindow
     private void InitImageGenPage()
     {
         GenUrlBox.Text = _app.Config.ImageGenUrl;
+        InitComfyCard();
+        InitFaceFusionCard();
         BuildGenTools();
     }
 

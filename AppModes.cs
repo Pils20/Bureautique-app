@@ -18,12 +18,12 @@ public static class AppModes
 
     private static readonly HashSet<string> PerformanceKeys = new()
     {
-        "Crosshair", "Overlay", "Aim", "Display", "Colors", "Monitoring", "Wifi",
+        "Games", "Crosshair", "Overlay", "Aim", "Display", "Colors", "Monitoring", "Wifi", "Network", "AutoClick",
     };
 
     private static readonly HashSet<string> BalancedKeys = new(PerformanceKeys)
     {
-        "Home", "Widgets", "Themes", "Sleep",
+        "Home", "Widgets", "Themes", "Sleep", "Optimize", "Tools",
     };
 
     public static bool IsPerformance(string mode) => mode == Performance;

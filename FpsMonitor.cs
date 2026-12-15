@@ -126,12 +126,20 @@ public sealed class FpsMonitor : IDisposable
                 _presents.Remove(pid);
 
             int CountLastSecond(int pid) => _presents[pid].Count(t => t >= _now - 1000);
-            var candidates = _presents.Keys.Where(pid => !IsIgnored(pid)).ToList();
-            if (candidates.Count == 0) return null;
-
-            int chosen = candidates.Contains(foreground) && CountLastSecond(foreground) >= 5
-                ? foreground
-                : candidates.OrderByDescending(CountLastSecond).First();
+            int self = Environment.ProcessId;
+            int chosen;
+            if (foreground == self && _presents.ContainsKey(self) && CountLastSecond(self) >= 2)
+            {
+                chosen = self;   // le launcher est au premier plan : on mesure ses propres images
+            }
+            else
+            {
+                var candidates = _presents.Keys.Where(pid => !IsIgnored(pid)).ToList();
+                if (candidates.Count == 0) return null;
+                chosen = candidates.Contains(foreground) && CountLastSecond(foreground) >= 5
+                    ? foreground
+                    : candidates.OrderByDescending(CountLastSecond).First();
+            }
 
             var times = _presents[chosen].ToArray();
             var lastSecond = times.Where(t => t >= _now - 1000).ToArray();
@@ -150,7 +158,7 @@ public sealed class FpsMonitor : IDisposable
                 low = average > 0 ? 1000 / average : null;
             }
             double frameTime = fps > 0 ? 1000 / fps : 0;
-            return new FpsReading(NameOf(chosen), fps, low, frameTime);
+            return new FpsReading(chosen == self ? "BlopbLauncher" : NameOf(chosen), fps, low, frameTime);
         }
     }
 
@@ -160,7 +168,8 @@ public sealed class FpsMonitor : IDisposable
         string name = NameOf(pid).ToLowerInvariant();
         // Fenêtres de Windows et navigateurs qui « présentent » aussi des images.
         if (name is "dwm" or "explorer" or "searchhost" or "shellexperiencehost" or "startmenuexperiencehost"
-                 or "textinputhost" or "applicationframehost" or "lockapp")
+                 or "textinputhost" or "applicationframehost" or "lockapp"
+                 or "msedgewebview2")   // navigateur intégré (terminal, webcams…) : jamais un jeu
         {
             _ignored.Add(pid);
             return true;

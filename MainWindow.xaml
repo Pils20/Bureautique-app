@@ -42,7 +42,12 @@
             </Grid>
 
             <!-- ======================= MENU DE GAUCHE ======================= -->
+            <!-- Mis en cache (BitmapCache) : dessiné une fois puis réutilisé comme une image par la carte graphique.
+                 Sans ça, les particules du thème qui bougent devant obligent WPF à redessiner tout le menu à chaque image. -->
             <Border Grid.Column="0" Background="{DynamicResource SidebarBrush}">
+                <Border.CacheMode>
+                    <BitmapCache EnableClearType="True" SnapsToDevicePixels="True" />
+                </Border.CacheMode>
                 <DockPanel>
                     <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="20,18,0,26">
                         <!-- Logo BlopbLauncher : un « B » penché + une goutte (le « blob »), dessiné en vectoriel -->
@@ -94,12 +99,12 @@
                                         <DropShadowEffect Color="#22C55E" BlurRadius="8" ShadowDepth="0" Opacity="0.9" />
                                     </Ellipse.Effect>
                                     <Ellipse.Triggers>
-                                        <!-- Pulsation douce, limitée à 10 images/s pour ne rien consommer -->
+                                        <!-- Pulsation douce (pleine fluidité) -->
                                         <EventTrigger RoutedEvent="Loaded">
                                             <BeginStoryboard>
                                                 <Storyboard>
                                                     <DoubleAnimation Storyboard.TargetProperty="Opacity" From="1" To="0.45" Duration="0:0:1.4"
-                                                                     AutoReverse="True" RepeatBehavior="Forever" Timeline.DesiredFrameRate="10" />
+                                                                     AutoReverse="True" RepeatBehavior="Forever" />
                                                 </Storyboard>
                                             </BeginStoryboard>
                                         </EventTrigger>
@@ -123,6 +128,17 @@
                             </Button>
                         </StackPanel>
                     </StackPanel>
+
+                    <!-- Recherche dans le menu : filtre les pages en tapant (Ctrl+F) -->
+                    <Grid DockPanel.Dock="Top" Margin="14,4,14,10">
+                        <TextBox x:Name="NavSearchBox" Padding="32,0,28,0" Height="34" TextChanged="NavSearch_TextChanged"
+                                 PreviewKeyDown="NavSearch_KeyDown" ToolTip="Rechercher une page (Ctrl+F)" />
+                        <TextBlock Text="&#xE721;" FontFamily="{StaticResource IconFont}" FontSize="13" Margin="12,0,0,0"
+                                   VerticalAlignment="Center" HorizontalAlignment="Left" IsHitTestVisible="False"
+                                   Foreground="{StaticResource SubtleTextBrush}" />
+                        <TextBlock x:Name="NavSearchHint" Text="Rechercher une page" FontSize="13" Margin="34,0,0,0"
+                                   VerticalAlignment="Center" IsHitTestVisible="False" Foreground="{StaticResource SubtleTextBrush}" />
+                    </Grid>
 
                     <Button DockPanel.Dock="Bottom" Margin="16,0,16,18" HorizontalAlignment="Stretch"
                             Click="Quit_Click" ToolTip="Ferme vraiment l'appli (les widgets disparaissent)">
@@ -149,6 +165,12 @@
                                 </StackPanel>
                             </RadioButton>
                             <TextBlock Text="JEU" Style="{StaticResource NavHeader}" />
+                            <RadioButton x:Name="NavGames" Style="{StaticResource NavButton}" Checked="Nav_Checked">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE7FC;" FontFamily="{StaticResource IconFont}" FontSize="16" Width="28" VerticalAlignment="Center" />
+                                    <TextBlock Text="Mes jeux" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </RadioButton>
                             <RadioButton x:Name="NavCrosshair" Style="{StaticResource NavButton}" Checked="Nav_Checked">
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock Text="&#xE81D;" FontFamily="{StaticResource IconFont}" FontSize="16" Width="28" VerticalAlignment="Center" />
@@ -206,10 +228,29 @@
                                     <TextBlock Text="Wi-Fi" VerticalAlignment="Center" />
                                 </StackPanel>
                             </RadioButton>
+                            <RadioButton x:Name="NavNetwork" Style="{StaticResource NavButton}" Checked="Nav_Checked">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE968;" FontFamily="{StaticResource IconFont}" FontSize="16" Width="28" VerticalAlignment="Center" />
+                                    <TextBlock Text="Réseau" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </RadioButton>
                             <RadioButton x:Name="NavSleep" Style="{StaticResource NavButton}" Checked="Nav_Checked">
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock Text="&#xE708;" FontFamily="{StaticResource IconFont}" FontSize="16" Width="28" VerticalAlignment="Center" />
                                     <TextBlock Text="Veille" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </RadioButton>
+                            <TextBlock Text="OUTILS PC" Style="{StaticResource NavHeader}" />
+                            <RadioButton x:Name="NavOptimize" Style="{StaticResource NavButton}" Checked="Nav_Checked">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE9F5;" FontFamily="{StaticResource IconFont}" FontSize="16" Width="28" VerticalAlignment="Center" />
+                                    <TextBlock Text="Optimisation PC" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </RadioButton>
+                            <RadioButton x:Name="NavTools" Style="{StaticResource NavButton}" Checked="Nav_Checked">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE90F;" FontFamily="{StaticResource IconFont}" FontSize="16" Width="28" VerticalAlignment="Center" />
+                                    <TextBlock Text="Outils" VerticalAlignment="Center" />
                                 </StackPanel>
                             </RadioButton>
                             <TextBlock Text="ÉCOLE" Style="{StaticResource NavHeader}" />
@@ -245,6 +286,20 @@
                                     <TextBlock Text="Bonus" VerticalAlignment="Center" />
                                 </StackPanel>
                             </RadioButton>
+                            <TextBlock Text="PRIVATE" Style="{StaticResource NavHeader}" />
+                            <RadioButton x:Name="NavPrivate" Style="{StaticResource NavButton}" Checked="Nav_Checked">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE72E;" FontFamily="{StaticResource IconFont}" FontSize="16" Width="28" VerticalAlignment="Center" />
+                                    <TextBlock Text="Private Client" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </RadioButton>
+                            <TextBlock Text="FREE" Style="{StaticResource NavHeader}" />
+                            <RadioButton x:Name="NavAutoClick" Style="{StaticResource NavButton}" Checked="Nav_Checked">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE962;" FontFamily="{StaticResource IconFont}" FontSize="16" Width="28" VerticalAlignment="Center" />
+                                    <TextBlock Text="Autoclicker" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </RadioButton>
                             <Border Height="1" Background="#1FFFFFFF" Margin="20,10,20,6" />
                             <RadioButton x:Name="NavSettings" Style="{StaticResource NavButton}" Checked="Nav_Checked">
                                 <StackPanel Orientation="Horizontal">
@@ -258,7 +313,11 @@
             </Border>
 
             <!-- ======================= CONTENU ======================= -->
+            <!-- Pages : même mise en cache que le menu (redessinées seulement quand elles changent vraiment) -->
             <Grid Grid.Column="1">
+                <Grid.CacheMode>
+                    <BitmapCache EnableClearType="True" SnapsToDevicePixels="True" />
+                </Grid.CacheMode>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="44" />
                     <RowDefinition Height="*" />
@@ -280,85 +339,147 @@
                             <TranslateTransform />
                         </Grid.RenderTransform>
                         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                            <StackPanel Margin="0,0,10,0">
-                                <TextBlock x:Name="HomeGreeting" Text="Accueil" Style="{StaticResource PageTitle}" />
-                                <TextBlock x:Name="HomeDate" Style="{StaticResource PageSubtitle}" />
-
-                                <!-- Musique -->
-                                <TextBlock Text="Musique" Style="{StaticResource SectionTitle}" Margin="0,20,0,10" />
-                                <Border Style="{StaticResource Card}">
-                                    <Grid>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="*" />
-                                        </Grid.ColumnDefinitions>
-                                        <Border x:Name="CoverArt" Width="132" Height="132" CornerRadius="12" Background="#30000000">
-                                            <TextBlock x:Name="CoverPlaceholder" Text="&#xE8D6;" FontFamily="{StaticResource IconFont}" FontSize="44"
-                                                       HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{StaticResource SubtleTextBrush}" />
-                                        </Border>
-                                        <StackPanel Grid.Column="1" Margin="20,0,0,0" VerticalAlignment="Center">
-                                            <Border x:Name="MusicAppBadge" HorizontalAlignment="Left" CornerRadius="6" Padding="8,2" Background="#26FFFFFF" Margin="0,0,0,8">
-                                                <TextBlock x:Name="MusicApp" Text="—" FontSize="11" FontWeight="SemiBold" />
-                                            </Border>
-                                            <TextBlock x:Name="MusicTitle" Text="Rien ne joue" FontFamily="{StaticResource TitleFont}" FontSize="20"
-                                                       FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                                            <TextBlock x:Name="MusicArtist" Text="Lance une musique sur Deezer pour la voir ici." FontSize="13"
-                                                       Foreground="{StaticResource SubtleTextBrush}" TextTrimming="CharacterEllipsis" Margin="0,2,0,12" />
-                                            <Grid x:Name="MusicProgress" Height="4" Margin="0,0,0,4">
-                                                <Border Background="#26FFFFFF" CornerRadius="2" />
-                                                <Border x:Name="MusicProgressFill" Background="{DynamicResource AccentBrush}" CornerRadius="2"
-                                                        HorizontalAlignment="Left" Width="0" />
-                                            </Grid>
-                                            <Grid Margin="0,0,0,10">
-                                                <TextBlock x:Name="MusicPosition" FontSize="11" Foreground="{StaticResource SubtleTextBrush}" />
-                                                <TextBlock x:Name="MusicDuration" FontSize="11" Foreground="{StaticResource SubtleTextBrush}" HorizontalAlignment="Right" />
-                                            </Grid>
-                                            <StackPanel Orientation="Horizontal">
-                                                <Button Style="{StaticResource IconButton}" Width="44" Height="40" FontSize="16" Content="&#xE892;" ToolTip="Précédent" Click="MusicPrevious_Click" />
-                                                <Button x:Name="MusicPlayButton" Style="{StaticResource AccentButton}" Width="54" Height="40" Margin="6,0"
-                                                        FontFamily="{StaticResource IconFont}" FontSize="16" Padding="0" Content="&#xE768;" Click="MusicPlayPause_Click" />
-                                                <Button Style="{StaticResource IconButton}" Width="44" Height="40" FontSize="16" Content="&#xE893;" ToolTip="Suivant" Click="MusicNext_Click" />
+                            <!-- Marge à gauche/droite : les cartes qui grossissent au survol ne sont plus coupées -->
+                            <StackPanel x:Name="HomeSections" Margin="10,6,18,10">
+                                <!-- ===== Bandeau d'accueil ===== -->
+                                <Border x:Name="HomeHero" CornerRadius="14" BorderThickness="1" BorderBrush="{StaticResource CardBorderBrush}"
+                                        Background="{StaticResource CardBrush}" ClipToBounds="True">
+                                    <Grid MinHeight="150">
+                                        <Border CornerRadius="14" Background="{DynamicResource AccentGlowBrush}" />
+                                        <!-- Cercles décoratifs (couleur d'accent) -->
+                                        <Ellipse Width="320" Height="320" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-150,-90,0"
+                                                 Fill="{DynamicResource AccentSoftBrush}" IsHitTestVisible="False" />
+                                        <Ellipse Width="170" Height="170" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,150,-110"
+                                                 Fill="{DynamicResource AccentSoftBrush}" Opacity="0.6" IsHitTestVisible="False" />
+                                        <Grid Margin="28,22">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel VerticalAlignment="Center">
+                                                <TextBlock x:Name="HomeGreeting" Text="Accueil" FontFamily="{StaticResource TitleFont}" FontSize="38" FontWeight="Bold" />
+                                                <TextBlock x:Name="HomeDate" FontSize="14" Foreground="{StaticResource SubtleTextBrush}" Margin="0,2,0,0" />
+                                                <Border HorizontalAlignment="Left" CornerRadius="8" Padding="10,4" Margin="0,14,0,0" Background="#14FFFFFF"
+                                                        BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1" Cursor="Hand"
+                                                        MouseLeftButtonUp="HomeModeChip_Click" ToolTip="Changer de mode">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <TextBlock x:Name="HomeModeIcon" FontFamily="{StaticResource IconFont}" FontSize="12" VerticalAlignment="Center"
+                                                                   Foreground="{DynamicResource AccentLightBrush}" />
+                                                        <TextBlock x:Name="HomeModeText" FontSize="12" FontWeight="SemiBold" Margin="8,0,0,0" VerticalAlignment="Center" />
+                                                    </StackPanel>
+                                                </Border>
                                             </StackPanel>
-                                        </StackPanel>
+                                            <TextBlock x:Name="HomeClock" Grid.Column="1" FontFamily="{StaticResource TitleFont}" FontSize="58" FontWeight="Light"
+                                                       VerticalAlignment="Center" Margin="20,0,6,0" />
+                                        </Grid>
                                     </Grid>
                                 </Border>
 
-                                <!-- Son -->
-                                <TextBlock Text="Son" Style="{StaticResource SectionTitle}" Margin="0,22,0,10" />
-                                <Border Style="{StaticResource Card}">
-                                    <StackPanel>
-                                        <Grid Margin="0,0,0,12">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="110" />
-                                                <ColumnDefinition />
-                                            </Grid.ColumnDefinitions>
-                                            <TextBlock Text="Sortie" VerticalAlignment="Center" Foreground="{StaticResource SubtleTextBrush}" />
-                                            <ComboBox x:Name="SoundDeviceBox" Grid.Column="1" SelectionChanged="SoundDeviceBox_SelectionChanged"
-                                                      ToolTip="Casque, enceintes, écran… change la sortie par défaut de Windows" />
-                                        </Grid>
-                                        <Grid>
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="110" />
-                                                <ColumnDefinition Width="Auto" />
-                                                <ColumnDefinition />
-                                                <ColumnDefinition Width="52" />
-                                            </Grid.ColumnDefinitions>
-                                            <TextBlock Text="Général" FontWeight="SemiBold" VerticalAlignment="Center" />
-                                            <Button x:Name="MasterMuteButton" Grid.Column="1" Style="{StaticResource IconButton}" Width="36" Height="32"
-                                                    Content="&#xE767;" Click="MasterMute_Click" ToolTip="Couper / remettre le son" Margin="0,0,8,0" />
-                                            <Slider x:Name="MasterVolumeSlider" Grid.Column="2" Minimum="0" Maximum="100" SmallChange="1" LargeChange="5"
-                                                    VerticalAlignment="Center" IsMoveToPointEnabled="True" ValueChanged="MasterVolumeSlider_ValueChanged" />
-                                            <TextBlock x:Name="MasterVolumeText" Grid.Column="3" VerticalAlignment="Center" HorizontalAlignment="Right" FontWeight="SemiBold" />
-                                        </Grid>
-                                        <TextBlock Text="Par appli" FontSize="12" Foreground="{StaticResource SubtleTextBrush}" Margin="0,16,0,6" />
-                                        <StackPanel x:Name="AppVolumesPanel" />
-                                        <TextBlock x:Name="NoAppSoundText" FontSize="12" Foreground="{StaticResource SubtleTextBrush}"
-                                                   Text="Aucune appli ne joue de son pour l'instant." />
-                                    </StackPanel>
-                                </Border>
+                                <!-- ===== Raccourcis (tuiles construites dans MainWindow.Home.cs) ===== -->
+                                <TextBlock Text="Raccourcis" Style="{StaticResource SectionTitle}" Margin="0,24,0,10" />
+                                <UniformGrid x:Name="HomeShortcuts" Rows="1" />
 
-                                <!-- Météo de la semaine, heure par heure -->
-                                <Grid Margin="0,22,0,10">
+                                <!-- ===== Musique + Son (côte à côte si la fenêtre est assez large) ===== -->
+                                <Grid x:Name="HomeColumns" Margin="0,18,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition x:Name="HomeColLeft" />
+                                        <ColumnDefinition x:Name="HomeColGap" Width="16" />
+                                        <ColumnDefinition x:Name="HomeColRight" />
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition x:Name="HomeRowGap" Height="0" />
+                                        <RowDefinition Height="Auto" />
+                                    </Grid.RowDefinitions>
+                                    <ContentControl x:Name="HomeMusicCard" Style="{StaticResource HoverCard}">
+                                        <StackPanel>
+                                            <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
+                                                <Border Width="30" Height="30" CornerRadius="8" Background="{DynamicResource AccentSoftBrush}">
+                                                    <TextBlock Text="&#xE8D6;" FontFamily="{StaticResource IconFont}" FontSize="14" Foreground="{DynamicResource AccentLightBrush}"
+                                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                </Border>
+                                                <TextBlock Text="Musique" Style="{StaticResource SectionTitle}" FontSize="15" Margin="10,0,0,0" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <Border x:Name="CoverArt" Width="132" Height="132" CornerRadius="12" Background="#30000000">
+                                                    <TextBlock x:Name="CoverPlaceholder" Text="&#xE8D6;" FontFamily="{StaticResource IconFont}" FontSize="44"
+                                                               HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{StaticResource SubtleTextBrush}" />
+                                                </Border>
+                                                <StackPanel Grid.Column="1" Margin="20,0,0,0" VerticalAlignment="Center">
+                                                    <Border x:Name="MusicAppBadge" HorizontalAlignment="Left" CornerRadius="6" Padding="8,2" Background="#26FFFFFF" Margin="0,0,0,8">
+                                                        <TextBlock x:Name="MusicApp" Text="—" FontSize="11" FontWeight="SemiBold" />
+                                                    </Border>
+                                                    <TextBlock x:Name="MusicTitle" Text="Rien ne joue" FontFamily="{StaticResource TitleFont}" FontSize="20"
+                                                               FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock x:Name="MusicArtist" Text="Lance une musique sur Deezer pour la voir ici." FontSize="13"
+                                                               Foreground="{StaticResource SubtleTextBrush}" TextTrimming="CharacterEllipsis" Margin="0,2,0,12" />
+                                                    <Grid x:Name="MusicProgress" Height="4" Margin="0,0,0,4">
+                                                        <Border Background="#26FFFFFF" CornerRadius="2" />
+                                                        <Border x:Name="MusicProgressFill" Background="{DynamicResource AccentBrush}" CornerRadius="2"
+                                                                HorizontalAlignment="Left" Width="0" />
+                                                    </Grid>
+                                                    <Grid Margin="0,0,0,10">
+                                                        <TextBlock x:Name="MusicPosition" FontSize="11" Foreground="{StaticResource SubtleTextBrush}" />
+                                                        <TextBlock x:Name="MusicDuration" FontSize="11" Foreground="{StaticResource SubtleTextBrush}" HorizontalAlignment="Right" />
+                                                    </Grid>
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <Button Style="{StaticResource IconButton}" Width="44" Height="40" FontSize="16" Content="&#xE892;" ToolTip="Précédent" Click="MusicPrevious_Click" />
+                                                        <Button x:Name="MusicPlayButton" Style="{StaticResource AccentButton}" Width="54" Height="40" Margin="6,0"
+                                                                FontFamily="{StaticResource IconFont}" FontSize="16" Padding="0" Content="&#xE768;" Click="MusicPlayPause_Click" />
+                                                        <Button Style="{StaticResource IconButton}" Width="44" Height="40" FontSize="16" Content="&#xE893;" ToolTip="Suivant" Click="MusicNext_Click" />
+                                                    </StackPanel>
+                                                </StackPanel>
+                                            </Grid>
+                                        </StackPanel>
+                                    </ContentControl>
+                                    <ContentControl x:Name="HomeSoundCard" Grid.Column="2" Style="{StaticResource HoverCard}">
+                                        <StackPanel>
+                                            <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
+                                                <Border Width="30" Height="30" CornerRadius="8" Background="{DynamicResource AccentSoftBrush}">
+                                                    <TextBlock Text="&#xE767;" FontFamily="{StaticResource IconFont}" FontSize="14" Foreground="{DynamicResource AccentLightBrush}"
+                                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                </Border>
+                                                <TextBlock Text="Son" Style="{StaticResource SectionTitle}" FontSize="15" Margin="10,0,0,0" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                            <StackPanel>
+                                                <Grid Margin="0,0,0,12">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="110" />
+                                                        <ColumnDefinition />
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Text="Sortie" VerticalAlignment="Center" Foreground="{StaticResource SubtleTextBrush}" />
+                                                    <ComboBox x:Name="SoundDeviceBox" Grid.Column="1" SelectionChanged="SoundDeviceBox_SelectionChanged"
+                                                              ToolTip="Casque, enceintes, écran… change la sortie par défaut de Windows" />
+                                                </Grid>
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="110" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition />
+                                                        <ColumnDefinition Width="52" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Text="Général" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                                    <Button x:Name="MasterMuteButton" Grid.Column="1" Style="{StaticResource IconButton}" Width="36" Height="32"
+                                                            Content="&#xE767;" Click="MasterMute_Click" ToolTip="Couper / remettre le son" Margin="0,0,8,0" />
+                                                    <Slider x:Name="MasterVolumeSlider" Grid.Column="2" Minimum="0" Maximum="100" SmallChange="1" LargeChange="5"
+                                                            VerticalAlignment="Center" IsMoveToPointEnabled="True" ValueChanged="MasterVolumeSlider_ValueChanged" />
+                                                    <TextBlock x:Name="MasterVolumeText" Grid.Column="3" VerticalAlignment="Center" HorizontalAlignment="Right" FontWeight="SemiBold" />
+                                                </Grid>
+                                                <TextBlock Text="Par appli" FontSize="12" Foreground="{StaticResource SubtleTextBrush}" Margin="0,16,0,6" />
+                                                <StackPanel x:Name="AppVolumesPanel" />
+                                                <TextBlock x:Name="NoAppSoundText" FontSize="12" Foreground="{StaticResource SubtleTextBrush}"
+                                                           Text="Aucune appli ne joue de son pour l'instant." />
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </ContentControl>
+                                </Grid>
+
+                                <!-- ===== Météo de la semaine, heure par heure ===== -->
+                                <Grid Margin="0,24,0,10">
                                     <TextBlock x:Name="WeatherTitle" Text="Météo" Style="{StaticResource SectionTitle}" Margin="0" />
                                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Bottom">
                                         <TextBlock x:Name="WeatherUpdated" VerticalAlignment="Center" FontSize="11" Foreground="{StaticResource SubtleTextBrush}" />
@@ -373,31 +494,31 @@
                                         <TextBlock x:Name="WeatherCityStatus" VerticalAlignment="Center" Margin="12,0,0,0" FontSize="12" Foreground="{StaticResource SubtleTextBrush}" />
                                     </StackPanel>
                                 </Border>
-                                <Border Style="{StaticResource Card}" Padding="18,16">
-                                    <StackPanel>
-                                        <!-- Maintenant -->
-                                        <Grid>
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="Auto" />
-                                                <ColumnDefinition Width="Auto" />
-                                                <ColumnDefinition />
-                                            </Grid.ColumnDefinitions>
-                                            <TextBlock x:Name="WeatherNowIcon" Text="…" FontFamily="Segoe UI Symbol" FontSize="54" VerticalAlignment="Center" Margin="0,0,16,0" />
-                                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,26,0">
-                                                <TextBlock x:Name="WeatherNowTemp" Text="--°" FontFamily="{StaticResource TitleFont}" FontSize="42" FontWeight="Light" />
-                                                <TextBlock x:Name="WeatherNowLabel" Text="Chargement…" Foreground="{StaticResource SubtleTextBrush}" />
-                                            </StackPanel>
-                                            <WrapPanel x:Name="WeatherNowFacts" Grid.Column="2" VerticalAlignment="Center" />
-                                        </Grid>
-                                        <!-- Les 7 jours -->
-                                        <UniformGrid x:Name="WeatherDays" Rows="1" Margin="0,16,0,12" />
-                                        <!-- Heure par heure -->
-                                        <TextBlock x:Name="WeatherDayTitle" FontWeight="SemiBold" Margin="2,0,0,6" />
-                                        <local:WeatherChart x:Name="WeatherHours" />
-                                        <TextBlock FontSize="11" Foreground="{StaticResource SubtleTextBrush}" Margin="2,4,0,0"
-                                                   Text="Ligne du bas : vent en km/h (orange &gt; 30, rouge &gt; 50). Barres bleues : risque de pluie. Source : Open-Meteo." />
-                                    </StackPanel>
-                                </Border>
+                                <ContentControl x:Name="HomeWeatherCard" Style="{StaticResource HoverCard}" Padding="18,16">
+                                        <StackPanel>
+                                            <!-- Maintenant -->
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock x:Name="WeatherNowIcon" Text="…" FontFamily="Segoe UI Symbol" FontSize="54" VerticalAlignment="Center" Margin="0,0,16,0" />
+                                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,26,0">
+                                                    <TextBlock x:Name="WeatherNowTemp" Text="--°" FontFamily="{StaticResource TitleFont}" FontSize="42" FontWeight="Light" />
+                                                    <TextBlock x:Name="WeatherNowLabel" Text="Chargement…" Foreground="{StaticResource SubtleTextBrush}" />
+                                                </StackPanel>
+                                                <WrapPanel x:Name="WeatherNowFacts" Grid.Column="2" VerticalAlignment="Center" />
+                                            </Grid>
+                                            <!-- Les 7 jours -->
+                                            <UniformGrid x:Name="WeatherDays" Rows="1" Margin="0,16,0,12" />
+                                            <!-- Heure par heure -->
+                                            <TextBlock x:Name="WeatherDayTitle" FontWeight="SemiBold" Margin="2,0,0,6" />
+                                            <local:WeatherChart x:Name="WeatherHours" />
+                                            <TextBlock FontSize="11" Foreground="{StaticResource SubtleTextBrush}" Margin="2,4,0,0"
+                                                       Text="Ligne du bas : vent en km/h (orange &gt; 30, rouge &gt; 50). Barres bleues : risque de pluie. Source : Open-Meteo." />
+                                        </StackPanel>
+                                </ContentControl>
                             </StackPanel>
                         </ScrollViewer>
                     </Grid>
@@ -2207,6 +2328,160 @@
                         </ScrollViewer>
                     </Grid>
 
+                    <!-- ========== PAGE PRIVATE CLIENT (faux menu pour rire, rien ne fonctionne) ========== -->
+                    <Grid x:Name="PrivatePage" Visibility="Collapsed">
+                        <Grid.RenderTransform>
+                            <TranslateTransform />
+                        </Grid.RenderTransform>
+
+                        <!-- Verrou -->
+                        <Grid x:Name="PrivateLock">
+                            <Border Style="{StaticResource Card}" Width="380" Padding="30,28" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <Border.RenderTransform>
+                                    <TranslateTransform x:Name="PrivateShake" />
+                                </Border.RenderTransform>
+                                <StackPanel>
+                                    <Border Width="58" Height="58" CornerRadius="16" HorizontalAlignment="Center" Background="{DynamicResource AccentSoftBrush}"
+                                            BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1">
+                                        <TextBlock Text="&#xE72E;" FontFamily="{StaticResource IconFont}" FontSize="24" Foreground="{DynamicResource AccentLightBrush}"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <TextBlock Text="PRIVATE CLIENT" FontFamily="{StaticResource TitleFont}" FontSize="22" FontWeight="Bold"
+                                               HorizontalAlignment="Center" Margin="0,16,0,2" />
+                                    <TextBlock Text="Accès réservé. Entre le mot de passe." FontSize="12.5" HorizontalAlignment="Center"
+                                               Foreground="{StaticResource SubtleTextBrush}" Margin="0,0,0,20" />
+                                    <PasswordBox x:Name="PrivatePassword" KeyDown="PrivatePassword_KeyDown" />
+                                    <TextBlock x:Name="PrivateError" FontSize="12" Foreground="#F87171" Margin="2,8,0,0" Visibility="Collapsed"
+                                               Text="Mot de passe incorrect." />
+                                    <Button Content="Déverrouiller" Style="{StaticResource AccentButton}" Margin="0,16,0,0" Height="38" Click="PrivateUnlock_Click" />
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+
+                        <!-- Menu -->
+                        <Grid x:Name="PrivateMenu" Visibility="Collapsed">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition />
+                            </Grid.RowDefinitions>
+                            <DockPanel Margin="0,0,10,0">
+                                <Button DockPanel.Dock="Right" Click="PrivateLock_Click" Padding="12,6" VerticalAlignment="Center">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="&#xE72E;" FontFamily="{StaticResource IconFont}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                        <TextBlock Text="Verrouiller" />
+                                    </StackPanel>
+                                </Button>
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="PRIVATE CLIENT" FontFamily="{StaticResource TitleFont}" FontSize="24" FontWeight="Bold" VerticalAlignment="Center" />
+                                    <Border CornerRadius="6" Padding="8,2" Margin="12,0,0,0" VerticalAlignment="Center" Background="{DynamicResource AccentSoftBrush}"
+                                            BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1">
+                                        <TextBlock Text="pour rire · rien ne fonctionne" FontSize="11" FontWeight="SemiBold" />
+                                    </Border>
+                                </StackPanel>
+                            </DockPanel>
+                            <StackPanel x:Name="PrivateTabs" Grid.Row="1" Orientation="Horizontal" Margin="0,16,0,14" />
+                            <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                <Grid x:Name="PrivateContent" Margin="0,0,10,10" />
+                            </ScrollViewer>
+                        </Grid>
+                    </Grid>
+
+                    <!-- ========== PAGE AUTOCLICKER (FREE) ========== -->
+                    <Grid x:Name="AutoClickPage" Visibility="Collapsed">
+                        <Grid.RenderTransform>
+                            <TranslateTransform />
+                        </Grid.RenderTransform>
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                            <StackPanel Margin="0,0,10,10">
+                                <TextBlock Text="Autoclicker" Style="{StaticResource PageTitle}" />
+                                <TextBlock Style="{StaticResource PageSubtitle}" TextWrapping="Wrap"
+                                           Text="Souris et clavier. Active une carte, choisis ton déclencheur : il marche partout, même fenêtre fermée. Attention, certains jeux en ligne interdisent les autoclickers." />
+                                <StackPanel x:Name="AutoClickRoot" Margin="0,20,0,0" />
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Grid>
+
+                    <!-- ========== PAGE OPTIMISATION PC (onglets construits dans MainWindow.Optimize.cs) ========== -->
+                    <Grid x:Name="OptimizePage" Visibility="Collapsed">
+                        <Grid.RenderTransform>
+                            <TranslateTransform />
+                        </Grid.RenderTransform>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition />
+                        </Grid.RowDefinitions>
+                        <StackPanel>
+                            <TextBlock Text="Optimisation PC" Style="{StaticResource PageTitle}" />
+                            <TextBlock Text="Démarrage plus rapide, disque plus léger, bon plan d'alimentation, logiciels à jour." Style="{StaticResource PageSubtitle}" />
+                        </StackPanel>
+                        <WrapPanel x:Name="OptimizeTabs" Grid.Row="1" Margin="0,16,0,8" />
+                        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                            <Border x:Name="OptimizeContent" Margin="0,4,10,10" />
+                        </ScrollViewer>
+                    </Grid>
+
+                    <!-- ========== PAGE RÉSEAU (onglets construits dans MainWindow.Network.cs) ========== -->
+                    <Grid x:Name="NetworkPage" Visibility="Collapsed">
+                        <Grid.RenderTransform>
+                            <TranslateTransform />
+                        </Grid.RenderTransform>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition />
+                        </Grid.RowDefinitions>
+                        <StackPanel>
+                            <TextBlock Text="Réseau" Style="{StaticResource PageTitle}" />
+                            <TextBlock Text="Stabilité de ta connexion pour jouer, et DNS plus rapide." Style="{StaticResource PageSubtitle}" />
+                        </StackPanel>
+                        <WrapPanel x:Name="NetworkTabs" Grid.Row="1" Margin="0,16,0,8" />
+                        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                            <Border x:Name="NetworkContent" Margin="0,4,10,10" />
+                        </ScrollViewer>
+                    </Grid>
+
+                    <!-- ========== PAGE MES JEUX (onglets construits dans MainWindow.Games.cs) ========== -->
+                    <Grid x:Name="GamesPage" Visibility="Collapsed">
+                        <Grid.RenderTransform>
+                            <TranslateTransform />
+                        </Grid.RenderTransform>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition />
+                        </Grid.RowDefinitions>
+                        <StackPanel>
+                            <TextBlock Text="Mes jeux" Style="{StaticResource PageTitle}" />
+                            <TextBlock Text="Tous tes jeux au même endroit, et des réglages qui s'appliquent tout seuls pour chacun." Style="{StaticResource PageSubtitle}" />
+                        </StackPanel>
+                        <WrapPanel x:Name="GamesTabs" Grid.Row="1" Margin="0,16,0,8" />
+                        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                            <Border x:Name="GamesContent" Margin="6,6,14,10" />
+                        </ScrollViewer>
+                    </Grid>
+
+                    <!-- ========== PAGE OUTILS (onglets construits dans MainWindow.Tools.cs) ========== -->
+                    <Grid x:Name="ToolsPage" Visibility="Collapsed">
+                        <Grid.RenderTransform>
+                            <TranslateTransform />
+                        </Grid.RenderTransform>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition />
+                        </Grid.RowDefinitions>
+                        <StackPanel>
+                            <TextBlock Text="Outils" Style="{StaticResource PageTitle}" />
+                            <TextBlock Text="Captures et clips, presse-papiers, notes et tâches, son et éclairage." Style="{StaticResource PageSubtitle}" />
+                        </StackPanel>
+                        <WrapPanel x:Name="ToolsTabs" Grid.Row="1" Margin="0,16,0,8" />
+                        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                            <Border x:Name="ToolsContent" Margin="6,6,14,10" />
+                        </ScrollViewer>
+                    </Grid>
+
                     <!-- ========== PAGE MODES ========== -->
                     <Grid x:Name="ModesPage" Visibility="Collapsed">
                         <Grid.RenderTransform>
@@ -2253,6 +2528,7 @@
                                     <StackPanel>
                                         <TextBlock Text="Couleur d'accent" FontWeight="SemiBold" Margin="0,0,0,10" />
                                         <WrapPanel>
+                                            <Button Style="{StaticResource Swatch}" Background="#E5484D" Tag="#E5484D" Click="AccentSwatch_Click" ToolTip="Rouge (par défaut)" />
                                             <Button Style="{StaticResource Swatch}" Background="#8B5CF6" Tag="#8B5CF6" Click="AccentSwatch_Click" ToolTip="Violet" />
                                             <Button Style="{StaticResource Swatch}" Background="#3B82F6" Tag="#3B82F6" Click="AccentSwatch_Click" ToolTip="Bleu" />
                                             <Button Style="{StaticResource Swatch}" Background="#06B6D4" Tag="#06B6D4" Click="AccentSwatch_Click" ToolTip="Cyan" />
@@ -2278,6 +2554,10 @@
                                         <TextBlock Text="Effet de fond" FontWeight="SemiBold" Margin="0,16,0,10" />
                                         <ListBox x:Name="BackdropChips" Style="{StaticResource ChipList}" SelectionChanged="BackdropChips_SelectionChanged" />
                                         <TextBlock x:Name="UiFpsText" FontSize="12" Foreground="{StaticResource SubtleTextBrush}" TextWrapping="Wrap" Margin="0,2,0,10" />
+                                        <CheckBox x:Name="AlwaysSmoothBox" Style="{StaticResource SmallSwitch}" Margin="0,0,0,10" Click="AlwaysSmooth_Click"
+                                                  ToolTip="Coupé : les décorations passent à 30 images/s quand tu es sur une autre fenêtre (un peu moins de consommation)">
+                                            <TextBlock Text="Toujours fluide (même quand la fenêtre n'est pas active)" />
+                                        </CheckBox>
 
                                         <TextBlock Text="Fond de l'appli" FontWeight="SemiBold" Margin="0,10,0,4" />
                                         <TextBlock x:Name="BackgroundInfoText" FontSize="12" Foreground="{StaticResource SubtleTextBrush}" TextWrapping="Wrap" Margin="0,0,0,8" />

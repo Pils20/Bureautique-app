@@ -135,6 +135,42 @@ public class AppConfig
     // Catégories du menu masquées (Paramètres → Catégories)
     public List<string> HiddenCategories { get; set; } = new();
 
+    // Nouvelle interface noir et rouge déjà appliquée (l'ancien violet par défaut passe au rouge une seule fois)
+    public bool UiRedesignDone { get; set; }
+
+    // IA Image Gen : FaceFusion officiel (dossier, modèle d'échange choisi, liste lue dans FaceFusion)
+    public string FaceFusionDir { get; set; } = "";
+    public string FaceFusionModel { get; set; } = "";
+    public List<string> FaceFusionModels { get; set; } = new();
+
+    // IA Image Gen : ComfyUI officiel (dossier de la version portable)
+    public string ComfyDir { get; set; } = "";
+
+    // Outils : historique du presse-papiers (désactivé par défaut), textes épinglés, notes et tâches
+    public bool ClipboardHistoryOn { get; set; }
+    public List<string> ClipPins { get; set; } = new();
+    public string Notes { get; set; } = "";
+    public List<TodoItem> Todos { get; set; } = new();
+
+    // Jeux : profils par jeu, jeux ajoutés à la main, temps de jeu compté par le launcher (secondes par processus)
+    public List<PcTools.GameProfile> GameProfiles { get; set; } = new();
+    public List<PcTools.CustomGame> CustomGames { get; set; } = new();
+    public Dictionary<string, long> PlayTime { get; set; } = new();
+
+    // Réglages d'avant un profil de jeu, gardés sur le disque pendant le jeu :
+    // si l'appli plante (ou le PC s'éteint) en pleine partie, tout est remis au prochain lancement.
+    public ProfileRestore? PendingProfileRestore { get; set; }
+
+    // Optimisation PC : plan d'alimentation automatique en jeu
+    public bool PowerGameAuto { get; set; }
+    public string PowerGamePlan { get; set; } = "";
+
+    // Autoclicker souris + clavier (catégorie FREE)
+    public AutoClickSettings AutoClick { get; set; } = new();
+
+    // Réglages du faux menu « Private Client » (clé → valeur)
+    public Dictionary<string, string> PrivateClient { get; set; } = new();
+
     // Mode de l'appli : performance | balanced | ultra (voir AppModes)
     public string PerfMode { get; set; } = "ultra";
 
@@ -250,4 +286,25 @@ public class AppConfig
         }
         return settings;
     }
+}
+
+/// <summary>Une tâche (Outils → Notes et tâches).</summary>
+public class TodoItem
+{
+    public string Text { get; set; } = "";
+    public bool Done { get; set; }
+    public DateTime? Due { get; set; }
+}
+
+/// <summary>Ce qu'il faut remettre en sortant d'un profil de jeu (null = rien à remettre pour ce réglage).</summary>
+public class ProfileRestore
+{
+    public CrosshairStyle? Crosshair { get; set; }
+    public string? ModeDevice { get; set; }
+    public int ModeWidth { get; set; }
+    public int ModeHeight { get; set; }
+    public int ModeHz { get; set; }
+    public string? ColorsDevice { get; set; }
+    public ColorSettings? Colors { get; set; }
+    public string? PowerPlan { get; set; }
 }

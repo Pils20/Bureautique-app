@@ -41,7 +41,7 @@ public partial class MainWindow : Window
         InitCrosshairPage();
         InitOverlayPage();
         InitSettingsPage();
-        InitBonusPage();
+        _deferred[BonusPage] = InitBonusPage;          // cube 3D : construit à la 1re ouverture de Bonus
         InitHomePage();
         InitLocalAiPage();
         InitDeadlinesPage();
@@ -49,6 +49,10 @@ public partial class MainWindow : Window
         InitImageGenPage();
         InitCategories();
         InitModesPage();
+        InitHome();
+        InitPrivateClient();
+        _deferred[AutoClickPage] = InitAutoClick;
+        GameWatch.Changed += OnGameFocusChanged;
         InitUpdatePanel();
         InitWidgetsExtras();
         InitAimPage();
@@ -113,6 +117,9 @@ public partial class MainWindow : Window
         CloseImageGenView();
         CloseUpdatePanel();
         CloseModesPage();
+        CloseAutoClick();
+        GameWatch.Changed -= OnGameFocusChanged;
+        _pingSession.Stop();
         _monitor.Dispose();
         UpdateWifiPage(false);
         _netUsage?.Dispose();
@@ -132,7 +139,7 @@ public partial class MainWindow : Window
     private void Nav_Checked(object sender, RoutedEventArgs e)
     {
         if (!_ready) return;
-        if (sender == NavHome) ShowPage(HomePage);
+        if (sender == NavHome) { ShowPage(HomePage); Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(PlayHomeIntro)); }
         else if (sender == NavWidgets) ShowPage(WidgetsPage);
         else if (sender == NavAim) ShowPage(AimPage);
         else if (sender == NavSleep) ShowPage(SleepPage);
@@ -150,12 +157,25 @@ public partial class MainWindow : Window
         else if (sender == NavThemes) ShowPage(ThemesPage);
         else if (sender == NavSettings) ShowPage(SettingsPage);
         else if (sender == NavModes) ShowPage(ModesPage);
+        else if (sender == NavPrivate) { ShowPage(PrivatePage); ShowPrivateState(); }
+        else if (sender == NavAutoClick) ShowPage(AutoClickPage);
+        else if (sender == NavOptimize) { ShowPage(OptimizePage); if (OptimizeTabs.Children.Count == 0) InitOptimizePage(); }
+        else if (sender == NavNetwork) { ShowPage(NetworkPage); if (NetworkTabs.Children.Count == 0) InitNetworkPage(); }
+        else if (sender == NavGames) { ShowPage(GamesPage); if (GamesTabs.Children.Count == 0) InitGamesPage(); }
+        else if (sender == NavTools) { ShowPage(ToolsPage); if (ToolsTabs.Children.Count == 0) InitToolsPage(); }
     }
+
+    /// <summary>
+    /// Pages lourdes construites seulement à leur 1re ouverture (la fenêtre s'ouvre plus vite).
+    /// Les pages à onglets (Optimisation, Réseau, Jeux, Outils) font pareil pour chaque onglet.
+    /// </summary>
+    private readonly Dictionary<FrameworkElement, Action> _deferred = new();
 
     private void ShowPage(FrameworkElement page)
     {
+        if (_deferred.Remove(page, out var build)) build();
         if (page != AimPage && (_aimRunning || _aimCountdown != null)) AbortAim(); // on quitte une partie en cours
-        foreach (var p in new FrameworkElement[] { HomePage, MonitoringPage, LocalAiPage, DeadlinesPage, LiveNaturePage, ImageGenPage, WidgetsPage, DisplayPage, ColorsPage, CrosshairPage, OverlayPage, WifiPage, AimPage, SleepPage, BonusPage, ThemesPage, SettingsPage, ModesPage })
+        foreach (var p in new FrameworkElement[] { HomePage, MonitoringPage, LocalAiPage, DeadlinesPage, LiveNaturePage, ImageGenPage, WidgetsPage, DisplayPage, ColorsPage, CrosshairPage, OverlayPage, WifiPage, AimPage, SleepPage, BonusPage, ThemesPage, SettingsPage, ModesPage, PrivatePage, AutoClickPage, OptimizePage, NetworkPage, GamesPage, ToolsPage })
             p.Visibility = p == page ? Visibility.Visible : Visibility.Collapsed;
         UpdateHomeTimer();
         UpdateWifiPage(page == WifiPage);
@@ -169,12 +189,19 @@ public partial class MainWindow : Window
         if (_snowCaps.Count > 0 || HasCardDecor(ThemeManager.CurrentTheme(_app.Config.Appearance)))
             Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(AddSnowCaps));
 
-        // Glisse vers le haut + fondu.
-        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
-        var duration = TimeSpan.FromMilliseconds(280);
-        page.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, duration) { EasingFunction = ease });
-        if (page.RenderTransform is TranslateTransform move)
-            move.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(16, 0, duration) { EasingFunction = ease });
+        // Glisse vers le haut + fondu. L'animation démarre APRÈS la mise en page de la nouvelle page :
+        // sinon ses premières images sont « mangées » par le calcul de la page et elle saute.
+        page.Opacity = 0;
+        var move = page.RenderTransform as TranslateTransform;
+        move?.BeginAnimation(TranslateTransform.YProperty, null);
+        if (move != null) move.Y = 16;
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+        {
+            var ease = new QuinticEase { EasingMode = EasingMode.EaseOut };
+            var duration = TimeSpan.FromMilliseconds(380);
+            page.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(260)));
+            move?.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(16, 0, duration) { EasingFunction = ease });
+        }));
     }
 
     // =====================================================================
@@ -745,7 +772,8 @@ public partial class MainWindow : Window
         BindActionBox.ItemsSource = new[]
         {
             HotkeyAction.Resolution, HotkeyAction.Frequency, HotkeyAction.ColorPreset, HotkeyAction.ConfirmDisplay,
-            HotkeyAction.ToggleCrosshair, HotkeyAction.ToggleFpsOverlay, HotkeyAction.ToggleWidgets, HotkeyAction.OpenApp
+            HotkeyAction.ToggleCrosshair, HotkeyAction.ToggleFpsOverlay, HotkeyAction.ToggleWidgets, HotkeyAction.OpenApp,
+            HotkeyAction.Screenshot, HotkeyAction.SaveReplay
         }.Select(a => new ActionItem(a)).ToList();
         BindMonitorBox.ItemsSource = DisplayManager.GetMonitors();
         BindMonitorBox.SelectedIndex = 0;
@@ -883,7 +911,17 @@ public partial class MainWindow : Window
             AbortAim();
             return;
         }
-        if (!_capturingKey) return;
+        if (!_capturingKey)
+        {
+            // Ctrl+F : recherche dans le menu de gauche.
+            if (e.Key == Key.F && Keyboard.Modifiers == ModifierKeys.Control)
+            {
+                e.Handled = true;
+                NavSearchBox.Focus();
+                NavSearchBox.SelectAll();
+            }
+            return;
+        }
         e.Handled = true;
 
         var key = e.Key == Key.System ? e.SystemKey : e.Key;
@@ -1002,7 +1040,7 @@ public partial class MainWindow : Window
     /// <summary>On ne mesure le PC que quand l'accueil est affiché (inutile de consommer sinon).</summary>
     private void UpdateHomeTimer()
     {
-        bool on = IsVisible && (HomePage.Visibility == Visibility.Visible || MonitoringPage.Visibility == Visibility.Visible);
+        bool on = IsVisible && !GameWatch.InGame && (HomePage.Visibility == Visibility.Visible || MonitoringPage.Visibility == Visibility.Visible);
         if (on && !_homeTimer.IsEnabled)
         {
             _homeTimer.Start();
@@ -1022,8 +1060,9 @@ public partial class MainWindow : Window
         {
             var now = DateTime.Now;
             HomeGreeting.Text = now.Hour < 6 ? "Bonne nuit" : now.Hour < 18 ? "Bonjour" : "Bonsoir";
-            string date = now.ToString("dddd d MMMM · HH:mm", System.Globalization.CultureInfo.GetCultureInfo("fr-FR"));
+            string date = now.ToString("dddd d MMMM yyyy", System.Globalization.CultureInfo.GetCultureInfo("fr-FR"));
             HomeDate.Text = char.ToUpper(date[0]) + date[1..];
+            HomeClock.Text = now.ToString("HH:mm");
 
             // Monitoring : seulement quand sa page est ouverte. Accueil : musique, son, météo.
             if (MonitoringPage.Visibility == Visibility.Visible) UpdateHardwareCards(await _monitor.ReadAsync());

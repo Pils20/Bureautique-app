@@ -6,7 +6,7 @@ namespace BureautiqueApp;
 
 public class AppearanceSettings
 {
-    public string Accent { get; set; } = "#8B5CF6";
+    public string Accent { get; set; } = "#E5484D";
     public int Transparency { get; set; } = 30;          // 0 = presque opaque, 100 = très transparent
     public string Backdrop { get; set; } = "acrylic";    // acrylic | mica | none
     public string BackgroundPath { get; set; } = "";     // image ou GIF de fond de l'appli ("" = aucun)
@@ -15,6 +15,7 @@ public class AppearanceSettings
     public bool ThemeAuto { get; set; }                  // choisit le thème selon la date
     public bool ThemeAnimations { get; set; } = true;
     public int ThemeDensity { get; set; } = 60;          // quantité de particules (0 .. 100)
+    public bool AlwaysSmooth { get; set; } = true;       // animations à pleine vitesse même fenêtre inactive
 }
 
 /// <summary>
@@ -40,14 +41,25 @@ public static class ThemeManager
         // Un thème impose sa couleur ; en « Classique », c'est la couleur choisie dans Paramètres.
         var accent = CrosshairView.ParseColor(theme.Accent.Length > 0 ? theme.Accent : a.Accent);
 
+        UiFrameRate.AlwaysSmooth = a.AlwaysSmooth;
         res["AccentBrush"] = Frozen(accent);
         res["AccentLightBrush"] = Frozen(Mix(accent, Colors.White, 0.35));
+        res["AccentSoftBrush"] = Frozen(Color.FromArgb(0x33, accent.R, accent.G, accent.B));
+        var glow = new LinearGradientBrush(Color.FromArgb(0x59, accent.R, accent.G, accent.B),
+                                           Color.FromArgb(0x14, accent.R, accent.G, accent.B), 0);
+        glow.Freeze();
+        res["AccentGlowBrush"] = glow;
+        var hover = new LinearGradientBrush(Color.FromArgb(0x2E, accent.R, accent.G, accent.B),
+                                            Color.FromArgb(0x0A, accent.R, accent.G, accent.B), 90);
+        hover.Freeze();
+        res["AccentHoverBrush"] = hover;
 
-        // Transparence → opacité du voile sombre posé sur le flou.
+        // Transparence → opacité du voile anthracite posé sur le flou.
         double t = Math.Clamp(a.Transparency, 0, 100) / 100.0;
-        byte alpha = (byte)Math.Round(0xF2 - t * (0xF2 - 0x30));
-        res["WindowTintBrush"] = Frozen(Color.FromArgb(alpha, 0x10, 0x10, 0x18));
-        res["SidebarBrush"] = Frozen(Color.FromArgb((byte)Math.Clamp(alpha / 3 + 10, 0, 255), 0, 0, 0));
+        byte alpha = (byte)Math.Round(0xF5 - t * (0xF5 - 0x40));
+        res["WindowTintBrush"] = Frozen(Color.FromArgb(alpha, 0x0B, 0x0B, 0x0D));
+        // Menu de gauche : panneau anthracite un peu plus clair que le fond.
+        res["SidebarBrush"] = Frozen(Color.FromArgb((byte)Math.Clamp(alpha / 2 + 70, 0, 255), 0x14, 0x14, 0x17));
 
         WindowEffects.Backdrop = Lightweight ? 1 : a.Backdrop switch { "mica" => 2, "none" => 1, _ => 3 };
         foreach (Window w in Application.Current.Windows)

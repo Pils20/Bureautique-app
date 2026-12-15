@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
@@ -46,6 +47,19 @@ public static class UpdateChecker
     public static string? LocalSha { get; } = ReadLocalSha();
 
     public static string ShortSha => LocalSha is { Length: >= 7 } s ? s[..7] : "?";
+
+    /// <summary>Version lisible : « v2026.12.14 » (date de compilation).</summary>
+    public static string Version
+    {
+        get
+        {
+            var v = typeof(UpdateChecker).Assembly.GetName().Version;
+            return v == null || v.Major < 2000 ? "dev" : $"v{v.Major}.{v.Minor}.{v.Build}";
+        }
+    }
+
+    /// <summary>Nouveautés de la mise à jour disponible (1re ligne de chaque commit, du plus ancien au plus récent).</summary>
+    public static List<string> Changes { get; private set; } = new();
 
     /// <summary>Lancé depuis Visual Studio (Debug) : on ne remplace pas les fichiers, on fait un Pull.</summary>
     public static bool IsDevBuild { get; } =
@@ -157,6 +171,16 @@ public static class UpdateChecker
 
             int newCommits = compare.RootElement.TryGetProperty("ahead_by", out var ahead) && ahead.TryGetInt32(out int n2) ? n2 : 0;
             if (newCommits <= 0) return new(UpdateState.UpToDate, "");
+
+            var changes = new List<string>();
+            if (compare.RootElement.TryGetProperty("commits", out var commits))
+                foreach (var c in commits.EnumerateArray())
+                {
+                    string message = c.TryGetProperty("commit", out var info) && info.TryGetProperty("message", out var m) ? m.GetString() ?? "" : "";
+                    string title = message.Split('\n')[0].Trim();
+                    if (title.Length > 0 && !title.StartsWith("Merge", StringComparison.Ordinal)) changes.Add(title);
+                }
+            Changes = changes.TakeLast(15).ToList();
 
             string detail = newCommits == 1 ? "1 nouveauté sur GitHub" : $"{newCommits} nouveautés sur GitHub";
             if (target == Branch) url = null;   // pas encore d'exe prêt pour ces nouveautés

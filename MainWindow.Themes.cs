@@ -27,9 +27,15 @@ public partial class MainWindow
         ThemeDimSlider.Value = a.BackgroundDim;
         ThemeDensityText.Text = $"{a.ThemeDensity} %";
         ThemeDimText.Text = $"{a.BackgroundDim} %";
+        AlwaysSmoothBox.IsChecked = a.AlwaysSmooth;
         _loadingThemes = false;
 
-        foreach (var theme in ThemeCatalog.All) ThemeTiles.Children.Add(BuildThemeTile(theme));
+        // Tuiles (avec les grands décors dessinés) : construites à la 1re ouverture de la page Thèmes.
+        _deferred[ThemesPage] = () =>
+        {
+            foreach (var theme in ThemeCatalog.All) ThemeTiles.Children.Add(BuildThemeTile(theme));
+            HighlightThemeTile(ThemeManager.CurrentTheme(_app.Config.Appearance).Key);
+        };
 
         AppNameText.SizeChanged += (_, _) => PlaceTitleBadge();
         ApplyTheme();

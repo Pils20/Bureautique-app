@@ -48,6 +48,20 @@ public sealed class ParticleLayer : FrameworkElement
         { "0x3F", "1F", "A7", "0", "1", "FF", "0xC0DE", "7E", "B4", "01101", "ACK", "SYN", "E9", "42", "::", "/dev", "0xBEEF", "rm", "ssh", "ping" };
     private static readonly Dictionary<(int, bool), FormattedText> CodeTexts = new();
 
+    /// <summary>
+    /// Une seule transformation (échelle → rotation → position) au lieu de trois par particule et par image :
+    /// moins d'objets créés à chaque image, donc moins de pauses du ramasse-miettes (micro-saccades).
+    /// </summary>
+    private static MatrixTransform Place(double x, double y, double angle, double sx, double sy)
+    {
+        var m = new Matrix(sx, 0, 0, sy, 0, 0);
+        if (angle != 0) m.Rotate(angle);
+        m.Translate(x, y);
+        var t = new MatrixTransform(m);
+        t.Freeze();
+        return t;
+    }
+
     private static Brush MakeStreak(string hex)
     {
         var c = ThemeArt.C(hex);
@@ -349,15 +363,13 @@ public sealed class ParticleLayer : FrameworkElement
                     bool leaf = _kind == "leaves";
                     // « Retournement » de la feuille : on écrase la largeur en fonction du temps.
                     double flip = Math.Cos(_time * 2.2 + p.Phase);
-                    dc.PushTransform(new TranslateTransform(p.X, p.Y));
-                    dc.PushTransform(new RotateTransform(p.Angle));
-                    dc.PushTransform(new ScaleTransform(p.Size * (0.25 + 0.75 * Math.Abs(flip)), p.Size));
+                    dc.PushTransform(Place(p.X, p.Y, p.Angle, p.Size * (0.25 + 0.75 * Math.Abs(flip)), p.Size));
                     dc.PushOpacity(p.Alpha);
                     if (leaf)
                         dc.DrawGeometry(LeafBrushes[p.Variant % LeafBrushes.Length], null, p.Variant % 3 == 0 ? ThemeArt.OvalLeaf : ThemeArt.MapleLeaf);
                     else
                         dc.DrawGeometry(PetalBrushes[p.Variant % PetalBrushes.Length], null, ThemeArt.Petal);
-                    dc.Pop(); dc.Pop(); dc.Pop(); dc.Pop();
+                    dc.Pop(); dc.Pop();
                     break;
                 }
 
@@ -374,25 +386,22 @@ public sealed class ParticleLayer : FrameworkElement
                 case "bats":
                 {
                     double flap = 0.35 + 0.65 * Math.Abs(Math.Sin(_time * 11 + p.Phase)); // battement d'ailes
-                    dc.PushTransform(new TranslateTransform(p.X, p.Y));
-                    dc.PushTransform(new ScaleTransform(p.Size * 1.3, p.Size * 1.3 * flap));
+                    dc.PushTransform(Place(p.X, p.Y, 0, p.Size * 1.3, p.Size * 1.3 * flap));
                     dc.PushOpacity(p.Alpha);
                     dc.DrawGeometry(BatBrush, null, ThemeArt.Bat);
-                    dc.Pop(); dc.Pop(); dc.Pop();
+                    dc.Pop(); dc.Pop();
                     break;
                 }
 
                 case "confetti":
                 {
                     double flip = Math.Cos(_time * 4 + p.Phase);
-                    dc.PushTransform(new TranslateTransform(p.X, p.Y));
-                    dc.PushTransform(new RotateTransform(p.Angle));
-                    dc.PushTransform(new ScaleTransform(p.Size, p.Size * (0.2 + 0.8 * Math.Abs(flip))));
+                    dc.PushTransform(Place(p.X, p.Y, p.Angle, p.Size, p.Size * (0.2 + 0.8 * Math.Abs(flip))));
                     dc.PushOpacity(p.Alpha);
                     var brush = ConfettiBrushes[p.Variant % ConfettiBrushes.Length];
                     if (p.Variant % 3 == 0) dc.DrawEllipse(brush, null, new Point(0, 0), 3.5, 3.5);
                     else dc.DrawRectangle(brush, null, new Rect(-5, -2.5, 10, 5));
-                    dc.Pop(); dc.Pop(); dc.Pop(); dc.Pop();
+                    dc.Pop(); dc.Pop();
                     break;
                 }
 
