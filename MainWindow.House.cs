@@ -47,20 +47,21 @@ public partial class MainWindow
     {
         var stack = new StackPanel();
         var info = new TextBlock { FontSize = 15, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
+        var host = new Border { CornerRadius = new CornerRadius(16), ClipToBounds = true, MinHeight = 200 };
+        HouseScene? scene = null;
+        var anim = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(100) };
+        anim.Tick += (_, _) => scene?.Animate();
+
+        // Tout ce que Load() utilise est créé au-dessus : le bouton peut l'appeler.
         var head = new DockPanel { Margin = new Thickness(0, 0, 0, 10) };
         var reload = UiButton("Actualiser", "\uE72C", (_, _) => Load());
         DockPanel.SetDock(reload, Dock.Right);
         head.Children.Add(reload);
         head.Children.Add(info);
         stack.Children.Add(head);
-        var host = new Border { CornerRadius = new CornerRadius(16), ClipToBounds = true, MinHeight = 200 };
         stack.Children.Add(host);
         stack.Children.Add(UiHint("Clique sur un coin sale pour le nettoyer avec tes points. Ensuite, glisse tes meubles où tu veux " +
                                   "(clic droit : retourner ou ranger). Les meubles se posent au sol, les cadres et posters au mur.", new Thickness(0, 8, 0, 0)));
-
-        HouseScene? scene = null;
-        var anim = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(100) };
-        anim.Tick += (_, _) => scene?.Animate();
 
         async void Load()
         {
