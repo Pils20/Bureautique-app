@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Text;
@@ -21,7 +22,14 @@ public sealed class ClassSettings
     public AvatarData Avatar { get; set; } = new();
     public bool Discreet { get; set; }
     public bool AutoWork { get; set; } = true;          // compter tout seul quand une appli de travail est au premier plan
+    /// <summary>Applis de travail : liste commune gérée par le dev (copie locale de celle du serveur).</summary>
     public List<string> WorkApps { get; set; } = new(WorkTracker.DefaultApps);
+    /// <summary>Ma maison (copie locale ; le serveur garde l'officielle).</summary>
+    public HouseState House { get; set; } = new();
+    /// <summary>Rappel de pause : toutes les BreakEvery minutes d'activité, propose BreakMinutes de pause.</summary>
+    public bool BreakReminder { get; set; } = true;
+    public int BreakEvery { get; set; } = 60;
+    public int BreakMinutes { get; set; } = 5;
     public string UserId { get; set; } = "";
     public string RefreshToken { get; set; } = "";       // jeton de session du compte anonyme (propre à ce PC)
 }
@@ -42,6 +50,10 @@ public sealed class ClassMember
     [JsonPropertyName("last_seen")] public DateTime? LastSeen { get; set; }
     [JsonPropertyName("online_since")] public DateTime? OnlineSince { get; set; }
     [JsonPropertyName("working")] public bool? Working { get; set; }
+    [JsonPropertyName("house")] public JsonElement House { get; set; }
+    [JsonPropertyName("cleaned")] public List<string>? Cleaned { get; set; }
+
+    public HouseState GetHouse() => PcTools.HouseState.From(House);
 
     /// <summary>En ligne = un signe de vie depuis moins de 3 minutes.</summary>
     public bool Online => LastSeen is { } seen && DateTime.UtcNow - seen.ToUniversalTime() < TimeSpan.FromMinutes(3);
@@ -67,6 +79,36 @@ public sealed class MyProfile
     [JsonPropertyName("points")] public int Points { get; set; }
     [JsonPropertyName("total_seconds")] public int TotalSeconds { get; set; }
     [JsonPropertyName("owned")] public List<string> Owned { get; set; } = new();
+    [JsonPropertyName("cleaned")] public List<string> Cleaned { get; set; } = new();
+    [JsonPropertyName("house")] public JsonElement House { get; set; }
+}
+
+/// <summary>Un coin sale de Ma maison (toile d'araignée, meuble cassé…) et ce qu'il coûte à nettoyer.</summary>
+public sealed class HouseSpot
+{
+    [JsonPropertyName("spot")] public string Spot { get; set; } = "";
+    [JsonPropertyName("name")] public string Name { get; set; } = "";
+    [JsonPropertyName("cost")] public int Cost { get; set; }
+}
+
+/// <summary>Un meuble ou une déco posé dans Ma maison (X, Y = coin haut-gauche dans la pièce de 1000 × 600).</summary>
+public sealed class PlacedItem
+{
+    [JsonPropertyName("i")] public string I { get; set; } = "";
+    [JsonPropertyName("x")] public double X { get; set; }
+    [JsonPropertyName("y")] public double Y { get; set; }
+    [JsonPropertyName("f")] public bool F { get; set; }   // retourné (miroir)
+}
+
+public sealed class HouseState
+{
+    [JsonPropertyName("placed")] public List<PlacedItem> Placed { get; set; } = new();
+
+    public static HouseState From(JsonElement json)
+    {
+        try { return json.ValueKind == JsonValueKind.Object ? json.Deserialize<HouseState>() ?? new() : new(); }
+        catch { return new(); }
+    }
 }
 
 /// <summary>
@@ -80,6 +122,7 @@ public static class ClassNet
 
     /// <summary>Le jeton de session a changé : la config doit être enregistrée.</summary>
     public static event Action? SaveNeeded;
+    public static void RaiseSaveNeeded() => SaveNeeded?.Invoke();
 
     private static readonly HttpClient s_http = new() { Timeout = TimeSpan.FromSeconds(10) };
     private static readonly SemaphoreSlim s_auth = new(1, 1);
@@ -204,7 +247,10 @@ public static class ClassNet
     public static async Task<MyProfile?> GetMeAsync()
     {
         if (!Ready) return null;
-        var (ok, text) = await CallAsync(HttpMethod.Get, $"profiles?id=eq.{Settings.UserId}&select=points,total_seconds,owned");
+        var (ok, text) = await CallAsync(HttpMethod.Get, $"profiles?id=eq.{Settings.UserId}&select=points,total_seconds,owned,cleaned,house");
+        // Script class_v2.sql pas encore lancé : colonnes de la maison absentes, on fait sans.
+        if (!ok && text.Contains("column", StringComparison.OrdinalIgnoreCase))
+            (ok, text) = await CallAsync(HttpMethod.Get, $"profiles?id=eq.{Settings.UserId}&select=points,total_seconds,owned");
         if (!ok) return null;
         try { var list = JsonSerializer.Deserialize<List<MyProfile>>(text); return list is { Count: > 0 } ? list[0] : null; }
         catch { return null; }
@@ -232,11 +278,104 @@ public static class ClassNet
         try { return JsonSerializer.Deserialize<List<ShopItem>>(text); } catch { return null; }
     }
 
+    /// <summary>Revend un objet au prix payé : renvoie les points, ou un message d'erreur.</summary>
+    public static async Task<(int? Points, string? Error)> SellAsync(string item)
+    {
+        var (ok, text) = await CallAsync(HttpMethod.Post, "rpc/sell_item", new JsonObject { ["p_item"] = item }.ToJsonString());
+        if (!ok) return (null, Friendly(text));
+        return int.TryParse(text.Trim(), out int points) ? (points, null) : (null, null);
+    }
+
+    /// <summary>Prix payés (pour la revente) : objet → points. Null si injoignable.</summary>
+    public static async Task<Dictionary<string, int>?> PurchasesAsync()
+    {
+        if (!Ready) return null;
+        var (ok, text) = await CallAsync(HttpMethod.Get, "purchases?select=item,price");
+        if (!ok) return null;
+        try
+        {
+            var result = new Dictionary<string, int>();
+            foreach (var row in JsonNode.Parse(text) as JsonArray ?? new JsonArray())
+                if (row?["item"]?.GetValue<string>() is { } item) result[item] = row["price"]?.GetValue<int>() ?? 0;
+            return result;
+        }
+        catch { return null; }
+    }
+
+    // =====================================================================
+    //  Ma maison
+    // =====================================================================
+
+    public static async Task<List<HouseSpot>?> SpotsAsync()
+    {
+        var (ok, text) = await CallAsync(HttpMethod.Get, "house_spots?select=*");
+        if (!ok) return null;
+        try { return JsonSerializer.Deserialize<List<HouseSpot>>(text); } catch { return null; }
+    }
+
+    /// <summary>Nettoie un coin de la maison (payé en points) : renvoie les points restants, ou une erreur.</summary>
+    public static async Task<(int? Points, string? Error)> CleanAsync(string spot)
+    {
+        var (ok, text) = await CallAsync(HttpMethod.Post, "rpc/clean_spot", new JsonObject { ["p_spot"] = spot }.ToJsonString());
+        if (!ok) return (null, Friendly(text));
+        return int.TryParse(text.Trim(), out int points) ? (points, null) : (null, null);
+    }
+
+    /// <summary>Envoie la disposition des meubles. Null si c'est bon.</summary>
+    public static async Task<string?> SaveHouseAsync(HouseState house)
+    {
+        var json = new JsonObject { ["p_house"] = JsonSerializer.SerializeToNode(house) };
+        var (ok, text) = await CallAsync(HttpMethod.Post, "rpc/save_house", json.ToJsonString());
+        return ok ? null : Friendly(text);
+    }
+
+    // =====================================================================
+    //  Applis de travail communes + menu dev
+    // =====================================================================
+
+    /// <summary>La liste des applis de travail choisie par le dev (null si injoignable).</summary>
+    public static async Task<List<string>?> WorkAppsAsync()
+    {
+        var (ok, text) = await CallAsync(HttpMethod.Get, "app_settings?key=eq.work_apps&select=value");
+        if (!ok) return null;
+        try
+        {
+            var rows = JsonNode.Parse(text) as JsonArray;
+            if (rows is not { Count: > 0 } || rows[0]?["value"] is not JsonArray apps) return null;
+            var list = new List<string>();
+            foreach (var a in apps) if (a?.GetValue<string>() is { Length: > 0 } name) list.Add(name);
+            return list.Count > 0 ? list : null;
+        }
+        catch { return null; }
+    }
+
+    /// <summary>Vérifie le code dev auprès du serveur (le code n'est jamais stocké dans le launcher).</summary>
+    public static async Task<(bool Ok, string? Error)> DevCheckAsync(string code)
+    {
+        var (ok, text) = await CallAsync(HttpMethod.Post, "rpc/dev_check", new JsonObject { ["p_code"] = code }.ToJsonString());
+        if (!ok) return (false, Friendly(text));
+        return text.Trim() == "true" ? (true, null) : (false, "code incorrect (ou trop d'essais : attends 10 minutes)");
+    }
+
+    public static async Task<string?> DevSetWorkAppsAsync(string code, List<string> apps)
+    {
+        var body = new JsonObject { ["p_code"] = code, ["p_apps"] = new JsonArray(apps.Select(a => (JsonNode?)JsonValue.Create(a)).ToArray()) };
+        var (ok, text) = await CallAsync(HttpMethod.Post, "rpc/dev_set_work_apps", body.ToJsonString());
+        if (!ok) return Friendly(text);
+        return text.Trim() == "true" ? null : "code dev refusé";
+    }
+
+    /// <summary>Message serveur → phrase lisible.</summary>
+    private static string Friendly(string text) =>
+        text.Contains("pas assez") ? "pas assez de points"
+        : text.Contains("Could not find the function") || text.Contains("does not exist") ? "le script supabase/class_v2.sql n'a pas encore été lancé dans Supabase"
+        : text;
+
     /// <summary>Achète un objet : renvoie les points restants, ou un message d'erreur.</summary>
     public static async Task<(int? Points, string? Error)> BuyAsync(string item)
     {
         var (ok, text) = await CallAsync(HttpMethod.Post, "rpc/buy_item", new JsonObject { ["p_item"] = item }.ToJsonString());
-        if (!ok) return (null, text.Contains("pas assez") ? "pas assez de points" : text);
+        if (!ok) return (null, Friendly(text));
         return int.TryParse(text.Trim(), out int points) ? (points, null) : (null, null);
     }
 }

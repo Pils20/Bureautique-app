@@ -289,6 +289,12 @@
                                     <TextBlock Text="Ma classe" VerticalAlignment="Center" />
                                 </StackPanel>
                             </RadioButton>
+                            <RadioButton x:Name="NavHouse" Style="{StaticResource NavButton}" Checked="Nav_Checked">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE80F;" FontFamily="{StaticResource IconFont}" FontSize="16" Width="28" VerticalAlignment="Center" />
+                                    <TextBlock Text="Ma maison" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </RadioButton>
                             <TextBlock Text="IA" Style="{StaticResource NavHeader}" />
                             <RadioButton x:Name="NavLocalAi" Style="{StaticResource NavButton}" Checked="Nav_Checked">
                                 <StackPanel Orientation="Horizontal">
@@ -587,6 +593,26 @@
                         <WrapPanel x:Name="ClassTabs" Grid.Row="1" Margin="0,16,0,8" />
                         <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                             <Border x:Name="ClassContent" Margin="0,4,10,10" />
+                        </ScrollViewer>
+                    </Grid>
+
+                    <!-- ========== PAGE MA MAISON (onglets construits dans MainWindow.House.cs) ========== -->
+                    <Grid x:Name="HousePage" Visibility="Collapsed">
+                        <Grid.RenderTransform>
+                            <TranslateTransform />
+                        </Grid.RenderTransform>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition />
+                        </Grid.RowDefinitions>
+                        <StackPanel>
+                            <TextBlock Text="Ma maison" Style="{StaticResource PageTitle}" />
+                            <TextBlock Text="Nettoie ta maison abandonnée avec tes points, puis décore-la avec les meubles de la boutique." Style="{StaticResource PageSubtitle}" />
+                        </StackPanel>
+                        <WrapPanel x:Name="HouseTabs" Grid.Row="1" Margin="0,16,0,8" />
+                        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                            <Border x:Name="HouseContent" Margin="0,4,10,10" />
                         </ScrollViewer>
                     </Grid>
 

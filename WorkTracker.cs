@@ -75,6 +75,15 @@ public static class WorkTracker
             ToastWindow.Notify(PomodoroBreak ? $"Pause ! {s_pomoPause} min (le temps ne compte pas)." : $"C'est reparti : {s_pomoWork} min de travail.");
         }
 
+        BreakReminder.Tick(IdleSeconds(), TickSeconds);
+
+        // Liste commune des applis de travail (choisie par le dev) : relue toutes les 30 min.
+        if (ClassNet.Ready && DateTime.UtcNow >= s_nextAppsFetch)
+        {
+            s_nextAppsFetch = DateTime.UtcNow.AddMinutes(30);
+            _ = RefreshAppsAsync();
+        }
+
         string? activity = Detect();
         if (activity != CurrentActivity) { CurrentActivity = activity; Changed?.Invoke(); }
         if (activity != null) { s_workedInMinute += TickSeconds; SessionSeconds += TickSeconds; }
@@ -90,6 +99,13 @@ public static class WorkTracker
     }
 
     private static bool s_profileSynced;
+    private static DateTime s_nextAppsFetch = DateTime.UtcNow.AddSeconds(20);
+
+    private static async System.Threading.Tasks.Task RefreshAppsAsync()
+    {
+        var apps = await ClassNet.WorkAppsAsync();
+        if (apps != null && !apps.SequenceEqual(ClassNet.Settings.WorkApps)) { ClassNet.Settings.WorkApps = apps; ClassNet.RaiseSaveNeeded(); }
+    }
 
     /// <summary>Le profil (pseudo, perso, records) est renvoyé une fois par lancement, puis signe de vie.</summary>
     private static async System.Threading.Tasks.Task BeatAsync(bool worked)
@@ -115,7 +131,7 @@ public static class WorkTracker
         return match == null ? null : Pretty(match);
     }
 
-    private static string Pretty(string app) => app.ToLowerInvariant() switch
+    public static string Pretty(string app) => app.ToLowerInvariant() switch
     {
         "devenv" => "Visual Studio", "rider64" => "Rider", "code" => "VS Code", "winword" => "Word", "excel" => "Excel",
         "powerpnt" => "PowerPoint", "onenote" => "OneNote", "idea64" => "IntelliJ", "pycharm64" => "PyCharm",

@@ -31,6 +31,7 @@ public partial class MainWindow
         new("Sleep", "Veille", NavSleep, SleepPage),
         new("Deadlines", "Rendus ISART", NavDeadlines, DeadlinesPage),
         new("Class", "Ma classe", NavClass, ClassPage),
+        new("House", "Ma maison", NavHouse, HousePage),
         new("LocalAi", "IA locale", NavLocalAi, LocalAiPage),
         new("ImageGen", "IA Image Gen", NavImageGen, ImageGenPage),
         new("LiveNature", "Live Nature (webcams)", NavLiveNature, LiveNaturePage),

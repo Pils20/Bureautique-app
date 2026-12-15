@@ -338,9 +338,14 @@ public partial class MainWindow
                 foreach (var r in records) Line(r.Name.Replace("-", " · "), r.Value.GetDouble().ToString("0.#"));
             }
         }
-        var close = new Button { Content = "Fermer", Padding = new Thickness(14, 6, 14, 6), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 14, 0, 0) };
+        var close = new Button { Content = "Fermer", Padding = new Thickness(14, 6, 14, 6), Margin = new Thickness(0, 0, 8, 0) };
         close.Click += (_, _) => _plazaStats.Visibility = Visibility.Collapsed;
-        info.Children.Add(close);
+        var visit = new Button { Content = m.Id == ClassS.UserId ? "Voir ma maison" : "Visiter sa maison", Padding = new Thickness(14, 6, 14, 6) };
+        visit.Click += (_, _) => ShowMemberHouse(m);
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 14, 0, 0) };
+        actions.Children.Add(close);
+        actions.Children.Add(visit);
+        info.Children.Add(actions);
 
         var row2 = new StackPanel { Orientation = Orientation.Horizontal };
         row2.Children.Add(avatar);
@@ -352,6 +357,25 @@ public partial class MainWindow
         };
         card.SetResourceReference(Border.BorderBrushProperty, "AccentBrush");
         _plazaStats.Children.Add(card);
+        _plazaStats.Visibility = Visibility.Visible;
+    }
+
+    /// <summary>Visite (en lecture seule) de la maison d'un membre de la classe.</summary>
+    private void ShowMemberHouse(ClassMember m)
+    {
+        if (_plazaStats == null) return;
+        _plazaStats.Children.Clear();
+        var stack = new DockPanel { Margin = new Thickness(18) };
+        var top = new DockPanel { Margin = new Thickness(0, 0, 0, 8) };
+        var back = new Button { Content = "Retour", Padding = new Thickness(14, 6, 14, 6) };
+        back.Click += (_, _) => ShowMemberStats(m);
+        DockPanel.SetDock(back, Dock.Right);
+        top.Children.Add(back);
+        top.Children.Add(new TextBlock { Text = "🏠 La maison de " + m.Name, FontSize = 18, FontWeight = FontWeights.Bold, Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center });
+        DockPanel.SetDock(top, Dock.Top);
+        stack.Children.Add(top);
+        stack.Children.Add(new Border { CornerRadius = new CornerRadius(12), ClipToBounds = true, Child = BuildVisitScene(m) });
+        _plazaStats.Children.Add(stack);
         _plazaStats.Visibility = Visibility.Visible;
     }
 
@@ -382,23 +406,35 @@ public partial class MainWindow
         pomo.Children.Add(pomoButtons);
         stack.Children.Add(UiCard(pomo, "Minuteur", "Tout le temps du minuteur compte comme du travail (sauf la pause, et sauf si tu quittes le PC plus de 10 min)."));
 
-        // Détection automatique.
-        var apps = new TextBox { Text = string.Join(", ", ClassS.WorkApps), TextWrapping = TextWrapping.Wrap, MinHeight = 54, AcceptsReturn = false };
+        // Détection automatique : la liste des applis est commune à toute la classe et gérée par le dev.
         var auto = new StackPanel();
         auto.Children.Add(UiRow("Compter tout seul", "Quand une de ces applis est au premier plan et que tu n'es pas inactif depuis 2 min.",
             UiSwitch(ClassS.AutoWork, v => { ClassS.AutoWork = v; _app.ScheduleSave(); })));
-        auto.Children.Add(apps);
-        var saveApps = UiButton("Enregistrer la liste", "", (_, _) =>
+        var appList = new WrapPanel { Margin = new Thickness(0, 6, 0, 0) };
+        void ShowApps()
         {
-            ClassS.WorkApps = apps.Text.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-            _app.ScheduleSave();
-            ToastWindow.Notify("Liste des applis de travail enregistrée");
-        });
-        saveApps.HorizontalAlignment = HorizontalAlignment.Left;
-        saveApps.Margin = new Thickness(0, 8, 0, 0);
-        auto.Children.Add(saveApps);
-        auto.Children.Add(UiHint("Noms des programmes (comme dans le Gestionnaire des tâches, sans .exe), séparés par des virgules. « Godot » couvre toutes les versions.", new Thickness(0, 6, 0, 0)));
-        stack.Children.Add(UiCard(auto, "Détection automatique"));
+            appList.Children.Clear();
+            foreach (var app in ClassS.WorkApps)
+                appList.Children.Add(new Border
+                {
+                    Child = new TextBlock { Text = WorkTracker.Pretty(app), FontSize = 12 }, Padding = new Thickness(9, 3, 9, 3), Margin = new Thickness(0, 0, 6, 6),
+                    CornerRadius = new CornerRadius(10), Background = new SolidColorBrush(Color.FromArgb(0x22, 0xFF, 0xFF, 0xFF)),
+                });
+        }
+        ShowApps();
+        auto.Children.Add(appList);
+        auto.Children.Add(UiHint("Liste commune à toute la classe, choisie par le dev (pour que personne ne rajoute un jeu qui « compte » comme du travail).", new Thickness(0, 4, 0, 0)));
+        stack.Children.Add(UiCard(auto, "Applis qui comptent"));
+
+        // Rappel de pause.
+        var pause = new StackPanel();
+        pause.Children.Add(UiRow("Rappel de pause", $"Toutes les {ClassS.BreakEvery} min passées sur le PC, une petite fenêtre te propose {ClassS.BreakMinutes} min de pause. Tu peux l'esquiver.",
+            UiSwitch(ClassS.BreakReminder, v => { ClassS.BreakReminder = v; _app.ScheduleSave(); BreakReminder.Reset(); })));
+        var test = UiButton("Tester le rappel", null, (_, _) => BreakReminder.ShowNow());
+        test.HorizontalAlignment = HorizontalAlignment.Left;
+        test.Margin = new Thickness(0, 6, 0, 0);
+        pause.Children.Add(test);
+        stack.Children.Add(UiCard(pause, "Pauses", "Si tu t'es déjà absenté 5 min, le compteur repart de zéro. Pendant un jeu, le rappel attend la fin de la partie."));
 
         // Classement de la semaine.
         var ranking = new StackPanel();
@@ -406,6 +442,7 @@ public partial class MainWindow
 
         async void LoadServer()
         {
+            if (await ClassNet.WorkAppsAsync() is { } shared) { ClassS.WorkApps = shared; ShowApps(); }
             var members = await ClassNet.MembersAsync();
             if (members == null) { server.Text = "Serveur injoignable : " + ClassNet.LastError; return; }
             var mine = members.FirstOrDefault(m => m.Id == ClassS.UserId);
@@ -448,26 +485,58 @@ public partial class MainWindow
     //  Boutique
     // =====================================================================
 
+    private string _shopCategory = "hat";
+
     private FrameworkElement BuildShopTab()
     {
         var stack = new StackPanel();
         var points = new TextBlock { FontSize = 18, FontWeight = FontWeights.Bold, Margin = new Thickness(0, 0, 0, 4) };
-        var hint = UiHint("1 point par minute de travail. Les objets achetés sont à toi pour toujours.", new Thickness(0, 0, 0, 12));
+        var hint = UiHint("1 point par minute de travail. Ce que tu achètes est à toi (revendable au même prix dans Ma maison → Inventaire).", new Thickness(0, 0, 0, 10));
+        var cats = new WrapPanel { Margin = new Thickness(0, 0, 0, 10) };
         var grid = new WrapPanel();
         stack.Children.Add(points);
         stack.Children.Add(hint);
+        stack.Children.Add(cats);
         stack.Children.Add(grid);
+
+        List<ShopItem>? items = null;
+        MyProfile? me = null;
+
+        void Show()
+        {
+            grid.Children.Clear();
+            if (items == null || me == null) return;
+            foreach (var item in items.Where(i => AvatarShop.SlotOf(i.Item) == _shopCategory))
+                grid.Children.Add(ShopCard(item, me, Load));
+        }
+
+        void BuildCats()
+        {
+            cats.Children.Clear();
+            string group = "shopcat" + Guid.NewGuid().ToString("N");
+            foreach (var (slot, label, _) in AvatarShop.Categories)
+            {
+                int count = items?.Count(i => AvatarShop.SlotOf(i.Item) == slot) ?? 0;
+                if (items != null && count == 0) continue;
+                var pill = new RadioButton { Style = (Style)FindResource("TabPill"), Content = label, GroupName = group, IsChecked = slot == _shopCategory, Margin = new Thickness(0, 0, 6, 6) };
+                string value = slot;
+                pill.Checked += (_, _) => { _shopCategory = value; Show(); };
+                cats.Children.Add(pill);
+            }
+        }
 
         async void Load()
         {
             points.Text = "Chargement…";
-            var me = await ClassNet.GetMeAsync();
-            var items = await ClassNet.ShopAsync();
+            me = await ClassNet.GetMeAsync();
+            items = await ClassNet.ShopAsync();
             if (me == null || items == null) { points.Text = "Boutique injoignable : " + ClassNet.LastError; return; }
             points.Text = $"🪙 {me.Points:N0} points";
-            grid.Children.Clear();
-            foreach (var item in items) grid.Children.Add(ShopCard(item, me, Load));
+            if (!items.Any(i => AvatarShop.SlotOf(i.Item) == _shopCategory)) _shopCategory = "hat";
+            BuildCats();
+            Show();
         }
+        BuildCats();
         Load();
         return stack;
     }
@@ -476,36 +545,53 @@ public partial class MainWindow
     {
         bool owned = me.Owned.Contains(item.Item);
         string slot = AvatarShop.SlotOf(item.Item);
-        bool worn = AvatarShop.Get(ClassS.Avatar, slot) == item.Item;
+        bool house = AvatarShop.IsHouseItem(item.Item);
+        bool worn = !house && AvatarShop.Get(ClassS.Avatar, slot) == item.Item;
 
-        var preview = ClassS.Avatar.Clone();
-        AvatarShop.Set(preview, slot, item.Item);
-        var view = new AvatarView { Width = 90, Height = 150, Data = preview, Time = 1, HorizontalAlignment = HorizontalAlignment.Center };
+        FrameworkElement view;
+        if (house) view = new HouseItemView(item.Item) { Width = 130, Height = 150, Time = 1, HorizontalAlignment = HorizontalAlignment.Center };
+        else
+        {
+            var preview = ClassS.Avatar.Clone();
+            AvatarShop.Set(preview, slot, item.Item);
+            view = new AvatarView { Width = 90, Height = 150, Data = preview, Time = 1, HorizontalAlignment = HorizontalAlignment.Center };
+        }
 
         var stack = new StackPanel { Width = 170 };
         stack.Children.Add(view);
         stack.Children.Add(new TextBlock { Text = item.Name, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 8, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis });
-        stack.Children.Add(UiHint(owned ? (worn ? "Porté" : "Possédé") : $"🪙 {item.Price:N0}"));
+        stack.Children.Add(UiHint(owned ? (house ? "Possédé (Ma maison)" : worn ? "Porté" : "Possédé") : $"🪙 {item.Price:N0}"));
 
         Button action;
         if (!owned)
         {
-            action = UiButton("Acheter", "", async (_, _) =>
+            action = UiButton("Acheter", null, async (_, _) =>
             {
                 var (_, error) = await ClassNet.BuyAsync(item.Item);
                 if (error != null) { ToastWindow.Notify("Achat impossible : " + error); return; }
-                AvatarShop.Set(ClassS.Avatar, slot, item.Item);   // porté tout de suite
-                _app.ScheduleSave();
-                WorkTracker.ProfileChanged();
-                _ = ClassNet.SaveProfileAsync(ClassStats.Build());
-                ToastWindow.Notify($"« {item.Name} » acheté et porté !");
+                if (house)
+                {
+                    ToastWindow.Notify($"« {item.Name} » acheté ! Pose-le dans Ma maison → Inventaire.");
+                }
+                else
+                {
+                    AvatarShop.Set(ClassS.Avatar, slot, item.Item);   // porté tout de suite
+                    _app.ScheduleSave();
+                    WorkTracker.ProfileChanged();
+                    _ = ClassNet.SaveProfileAsync(ClassStats.Build());
+                    ToastWindow.Notify($"« {item.Name} » acheté et porté !");
+                }
                 reload();
             }, accent: me.Points >= item.Price);
             action.IsEnabled = me.Points >= item.Price;
         }
+        else if (house)
+        {
+            action = UiButton("Ma maison", null, (_, _) => NavHouse.IsChecked = true);
+        }
         else
         {
-            action = UiButton(worn ? "Retirer" : "Porter", worn ? "" : "", (_, _) =>
+            action = UiButton(worn ? "Retirer" : "Porter", null, (_, _) =>
             {
                 AvatarShop.Set(ClassS.Avatar, slot, worn ? "" : item.Item);
                 _app.ScheduleSave();
@@ -568,5 +654,78 @@ public partial class MainWindow
             UiButton("Modifier", "", (_, _) => { if (OpenCharacterEditor(identity: true) && ClassTabs.Children.Count > 0) InitClassPage(); }));
         var card = new Border { Style = (Style)FindResource("Card"), Margin = new Thickness(0, 6, 0, 0), Padding = new Thickness(18, 10, 18, 10), Child = row };
         settings.Children.Insert(settings.Children.IndexOf(startupCard) + 1, card);
+        settings.Children.Add(BuildDevCard());
+    }
+
+    // =====================================================================
+    //  Paramètres : menu dev (tout en bas)
+    // =====================================================================
+
+    /// <summary>Code dev tapé pendant cette session (jamais enregistré : le serveur seul le connaît).</summary>
+    private string? _devCode;
+
+    private Border BuildDevCard()
+    {
+        var card = new Border { Style = (Style)FindResource("Card"), Margin = new Thickness(0, 24, 0, 0), Padding = new Thickness(18, 12, 18, 12), Opacity = 0.85 };
+        void Locked()
+        {
+            var stack = new StackPanel();
+            stack.Children.Add(new TextBlock { Text = "Développeur", FontWeight = FontWeights.SemiBold });
+            stack.Children.Add(UiHint("Réservé au dev du launcher.", new Thickness(0, 2, 0, 8)));
+            var code = new PasswordBox { Width = 220, HorizontalAlignment = HorizontalAlignment.Left };
+            var status = UiHint("", new Thickness(0, 6, 0, 0));
+            async void Unlock()
+            {
+                if (!ClassNet.Ready) { status.Text = "Crée d'abord ton perso dans Ma classe (le menu dev passe par le serveur commun)."; return; }
+                status.Text = "Vérification…";
+                var (ok, error) = await ClassNet.DevCheckAsync(code.Password);
+                if (!ok) { status.Text = "Refusé : " + error; code.Clear(); return; }
+                _devCode = code.Password;
+                Unlocked();
+            }
+            code.KeyDown += (_, e) => { if (e.Key == Key.Enter) Unlock(); };
+            var row = new StackPanel { Orientation = Orientation.Horizontal };
+            row.Children.Add(code);
+            var go = UiButton("Déverrouiller", null, (_, _) => Unlock());
+            go.Margin = new Thickness(8, 0, 0, 0);
+            row.Children.Add(go);
+            stack.Children.Add(row);
+            stack.Children.Add(status);
+            card.Child = stack;
+        }
+        void Unlocked()
+        {
+            var stack = new StackPanel();
+            stack.Children.Add(new TextBlock { Text = "🛠 Mode dev", FontWeight = FontWeights.SemiBold, FontSize = 15 });
+            stack.Children.Add(UiHint("Applis qui comptent comme du travail, pour toute la classe : noms des programmes (comme dans le Gestionnaire des tâches, sans .exe), séparés par des virgules. « Godot » couvre toutes les versions.", new Thickness(0, 4, 0, 8)));
+            var apps = new TextBox { Text = string.Join(", ", ClassS.WorkApps), TextWrapping = TextWrapping.Wrap, MinHeight = 60, AcceptsReturn = false };
+            stack.Children.Add(apps);
+            var status = UiHint("", new Thickness(0, 6, 0, 0));
+            var buttons = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 8, 0, 0) };
+            buttons.Children.Add(UiButton("Publier pour tout le monde", null, async (_, _) =>
+            {
+                var list = apps.Text.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                    .Select(a => a.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? a[..^4] : a)
+                    .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                if (list.Count == 0) { status.Text = "La liste est vide."; return; }
+                status.Text = "Envoi…";
+                var error = await ClassNet.DevSetWorkAppsAsync(_devCode ?? "", list);
+                if (error != null) { status.Text = "Refusé : " + error; return; }
+                ClassS.WorkApps = list;
+                _app.ScheduleSave();
+                status.Text = $"Publié : {list.Count} applis. Chaque launcher la récupère au prochain passage dans Mon travail (ou dans les 30 min).";
+            }, accent: true));
+            buttons.Children.Add(UiButton("Recharger", null, async (_, _) =>
+            {
+                if (await ClassNet.WorkAppsAsync() is { } shared) { ClassS.WorkApps = shared; apps.Text = string.Join(", ", shared); status.Text = "Liste du serveur rechargée."; }
+                else status.Text = "Serveur injoignable : " + ClassNet.LastError;
+            }));
+            buttons.Children.Add(UiButton("Verrouiller", null, (_, _) => { _devCode = null; Locked(); }));
+            stack.Children.Add(buttons);
+            stack.Children.Add(status);
+            card.Child = stack;
+        }
+        if (_devCode == null) Locked(); else Unlocked();
+        return card;
     }
 }

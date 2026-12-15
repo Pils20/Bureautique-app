@@ -185,6 +185,8 @@ public sealed class CharacterEditorWindow : Window
         _options.Children.Add(Swatches(AvatarData.HairColors, () => _edit.HairColor, v => _edit.HairColor = v));
         _options.Children.Add(Label("Yeux"));
         _options.Children.Add(Pills(AvatarData.EyeStyles, () => _edit.Eyes, v => _edit.Eyes = v));
+        _options.Children.Add(Label("Couleur des yeux"));
+        _options.Children.Add(Swatches(AvatarData.EyeColors, () => _edit.EyeColor, v => _edit.EyeColor = v));
         _options.Children.Add(Label("Bouche"));
         _options.Children.Add(Pills(AvatarData.Mouths, () => _edit.Mouth, v => _edit.Mouth = v));
         _options.Children.Add(Label("Haut (couleur)"));
@@ -209,11 +211,24 @@ public sealed class CharacterEditorWindow : Window
     /// <summary>Noms affichés des objets (le serveur a les mêmes, avec les prix).</summary>
     public static readonly Dictionary<string, string> ShopNames = new()
     {
-        ["hat_cap"] = "Casquette", ["hat_beanie"] = "Bonnet", ["hat_headphones"] = "Casque audio", ["hat_wizard"] = "Chapeau de sorcier",
-        ["hat_crown"] = "Couronne", ["hat_halo"] = "Auréole", ["face_glasses"] = "Lunettes", ["face_sunglasses"] = "Lunettes de soleil",
-        ["face_visor"] = "Visière néon", ["top_hoodie"] = "Sweat à capuche", ["top_jacket"] = "Veste", ["top_jersey"] = "Maillot",
-        ["top_suit"] = "Costume", ["fx_sparkles"] = "Étincelles", ["fx_aura"] = "Aura", ["fx_rainbow"] = "Arc-en-ciel",
-        ["pet_blob"] = "Petit Blopb", ["pet_cat"] = "Chat",
+        ["hat_cap"] = "Casquette", ["hat_bucket"] = "Bob", ["hat_beanie"] = "Bonnet", ["hat_beret"] = "Béret",
+        ["hat_headphones"] = "Casque audio", ["hat_catears"] = "Oreilles de chat", ["hat_cowboy"] = "Chapeau de cowboy", ["hat_wizard"] = "Chapeau de sorcier",
+        ["hat_halo"] = "Auréole", ["hat_crown"] = "Couronne", ["face_freckles"] = "Taches de rousseur", ["face_bandage"] = "Pansement",
+        ["face_glasses"] = "Lunettes", ["face_mustache"] = "Moustache", ["face_stars"] = "Paillettes étoiles", ["face_sunglasses"] = "Lunettes de soleil",
+        ["face_patch"] = "Bandeau de pirate", ["face_monocle"] = "Monocle", ["face_hearts"] = "Lunettes cœurs", ["face_visor"] = "Visière néon",
+        ["top_stripes"] = "Marinière", ["top_hoodie"] = "Sweat à capuche", ["top_dev"] = "T-shirt </>", ["top_overalls"] = "Salopette",
+        ["top_jersey"] = "Maillot", ["top_jacket"] = "Veste", ["top_lab"] = "Blouse de labo", ["top_puffer"] = "Doudoune",
+        ["top_kimono"] = "Kimono", ["top_suit"] = "Costume", ["fx_bubbles"] = "Bulles", ["fx_sparkles"] = "Étincelles",
+        ["fx_leaves"] = "Feuilles d'automne", ["fx_snow"] = "Flocons", ["fx_notes"] = "Notes de musique", ["fx_hearts"] = "Cœurs",
+        ["fx_code"] = "Pluie de code", ["fx_aura"] = "Aura", ["fx_fire"] = "Flammes", ["fx_rainbow"] = "Arc-en-ciel",
+        ["pet_duck"] = "Canard", ["pet_slime"] = "Slime", ["pet_blob"] = "Petit Blopb", ["pet_bunny"] = "Lapin",
+        ["pet_cat"] = "Chat", ["pet_dog"] = "Chien", ["pet_fox"] = "Renard", ["pet_owl"] = "Chouette",
+        ["pet_ghost"] = "Fantôme", ["pet_robot"] = "Robot", ["fur_table"] = "Table basse", ["fur_armchair"] = "Fauteuil",
+        ["fur_bookshelf"] = "Bibliothèque", ["fur_desk"] = "Bureau", ["fur_wardrobe"] = "Armoire", ["fur_chair"] = "Chaise gamer",
+        ["fur_bed"] = "Lit", ["fur_tv"] = "Meuble télé", ["fur_sofa"] = "Canapé", ["fur_setup"] = "PC gamer",
+        ["dec_plant"] = "Plante verte", ["dec_poster"] = "Poster", ["dec_clock"] = "Horloge", ["dec_lights"] = "Guirlande lumineuse",
+        ["dec_lavalamp"] = "Lampe à lave", ["dec_rug"] = "Tapis", ["dec_plush"] = "Peluche Blopb", ["dec_painting"] = "Tableau",
+        ["dec_guitar"] = "Guitare", ["dec_aquarium"] = "Aquarium",
     };
 
     private TextBlock Label(string text) => new()
