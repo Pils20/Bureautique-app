@@ -735,7 +735,7 @@ public sealed class BigPictureWindow : Window
         ("Jeu", new[] { ("NavHome", "\uE80F", "Accueil du launcher"), ("NavModes", "\uE945", "Modes"), ("NavGames", "\uE7FC", "Mes jeux"), ("NavCrosshair", "\uE81D", "Crosshair"), ("NavOverlay", "\uE9D9", "Overlay FPS"), ("NavAim", "\uE7FC", "Aim trainer") }),
         ("Écran", new[] { ("NavDisplay", "\uE7F4", "Affichage"), ("NavColors", "\uE790", "Couleurs") }),
         ("Personnalisation", new[] { ("NavWidgets", "\uEB9F", "Widgets"), ("NavThemes", "\uE790", "Thèmes") }),
-        ("Système & réseau", new[] { ("NavMonitoring", "\uE7F4", "Monitoring"), ("NavWifi", "\uE701", "Wi-Fi"), ("NavNetwork", "\uE968", "Réseau"), ("NavSleep", "\uE708", "Veille") }),
+        ("Système & réseau", new[] { ("NavMonitoring", "\uE7F4", "Monitoring"), ("NavWifi", "\uE701", "Wi-Fi"), ("NavNetwork", "\uE968", "Réseau"), ("NavRemote", "\uE8AF", "Accès à distance"), ("NavSleep", "\uE708", "Veille") }),
         ("Outils PC", new[] { ("NavOptimize", "\uE9F5", "Optimisation PC"), ("NavTools", "\uE90F", "Outils") }),
         ("École", new[] { ("NavDeadlines", "\uE787", "Rendus ISART") }),
         ("IA", new[] { ("NavLocalAi", "\uE99A", "IA locale"), ("NavImageGen", "\uEB9F", "IA Image Gen") }),

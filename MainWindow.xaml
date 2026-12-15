@@ -251,6 +251,12 @@
                                     <TextBlock Text="Réseau" VerticalAlignment="Center" />
                                 </StackPanel>
                             </RadioButton>
+                            <RadioButton x:Name="NavRemote" Style="{StaticResource NavButton}" Checked="Nav_Checked">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE8AF;" FontFamily="{StaticResource IconFont}" FontSize="16" Width="28" VerticalAlignment="Center" />
+                                    <TextBlock Text="Accès à distance" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </RadioButton>
                             <RadioButton x:Name="NavSleep" Style="{StaticResource NavButton}" Checked="Nav_Checked">
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock Text="&#xE708;" FontFamily="{StaticResource IconFont}" FontSize="16" Width="28" VerticalAlignment="Center" />
@@ -2456,6 +2462,26 @@
                         <WrapPanel x:Name="NetworkTabs" Grid.Row="1" Margin="0,16,0,8" />
                         <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                             <Border x:Name="NetworkContent" Margin="0,4,10,10" />
+                        </ScrollViewer>
+                    </Grid>
+
+                    <!-- ========== PAGE ACCÈS À DISTANCE (onglets construits dans MainWindow.Remote.cs) ========== -->
+                    <Grid x:Name="RemotePage" Visibility="Collapsed">
+                        <Grid.RenderTransform>
+                            <TranslateTransform />
+                        </Grid.RenderTransform>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition />
+                        </Grid.RowDefinitions>
+                        <StackPanel>
+                            <TextBlock Text="Accès à distance" Style="{StaticResource PageTitle}" />
+                            <TextBlock Text="Contrôle ce PC depuis ton téléphone, même hors de chez toi (Wi-Fi ou 4G/5G)." Style="{StaticResource PageSubtitle}" />
+                        </StackPanel>
+                        <WrapPanel x:Name="RemoteTabs" Grid.Row="1" Margin="0,16,0,8" />
+                        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                            <Border x:Name="RemoteContent" Margin="0,4,10,10" />
                         </ScrollViewer>
                     </Grid>
 

@@ -27,6 +27,7 @@ public partial class MainWindow
         new("Monitoring", "Monitoring", NavMonitoring, MonitoringPage),
         new("Wifi", "Wi-Fi", NavWifi, WifiPage),
         new("Network", "Réseau", NavNetwork, NetworkPage),
+        new("Remote", "Accès à distance", NavRemote, RemotePage),
         new("Sleep", "Veille", NavSleep, SleepPage),
         new("Deadlines", "Rendus ISART", NavDeadlines, DeadlinesPage),
         new("LocalAi", "IA locale", NavLocalAi, LocalAiPage),

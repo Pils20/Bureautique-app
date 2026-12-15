@@ -18,7 +18,7 @@ public static class AppModes
 
     private static readonly HashSet<string> PerformanceKeys = new()
     {
-        "Games", "Crosshair", "Overlay", "Aim", "Display", "Colors", "Monitoring", "Wifi", "Network", "AutoClick",
+        "Games", "Crosshair", "Overlay", "Aim", "Display", "Colors", "Monitoring", "Wifi", "Network", "Remote", "AutoClick",
     };
 
     private static readonly HashSet<string> BalancedKeys = new(PerformanceKeys)

@@ -115,6 +115,11 @@ public class AppConfig
     public int AimSeconds { get; set; } = 30;
     public bool AimFullscreen { get; set; }
 
+    // Classement en ligne de l'Aim trainer : pseudo, identifiant (aléatoire, propre à ce PC), meilleur score envoyé par classement.
+    public string AimPlayerName { get; set; } = "";
+    public Guid AimPlayerId { get; set; }
+    public Dictionary<string, double> AimOnlineBest { get; set; } = new();
+
     // Bonus
     public string BonusTab { get; set; } = "cube";
     public Dictionary<string, string> SpinnerValues { get; set; } = new();
